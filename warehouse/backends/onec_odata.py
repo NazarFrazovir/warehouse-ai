@@ -284,7 +284,7 @@ class OneCODataBackend(InventoryBackend):
         """{ім'я_сутності: [реквізити]} з $metadata."""
         root = ET.fromstring(xml_text)
         result: dict[str, list[str]] = {}
-        for et in root.iter("{*}EntityType"):
+        for et in root.findall(".//{*}EntityType"):
             result[et.get("Name", "")] = [p.get("Name", "") for p in et.findall("{*}Property")]
         return result
 

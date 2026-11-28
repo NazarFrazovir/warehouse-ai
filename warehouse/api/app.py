@@ -1,0 +1,235 @@
+from __future__ import annotations
+
+import hmac
+from collections.abc import Iterator
+from datetime import date, datetime, timedelta
+from importlib import resources
+
+from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, UploadFile
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from .. import __version__, reports
+from ..backends import BackendError, build_backend, sync_catalog
+from ..backends.base import InventoryBackend
+from ..config import Settings, get_settings
+from ..db import init_db, make_engine, make_session_factory
+from ..extraction import ImageError
+from ..extraction.base import ExtractionError
+from ..extraction.claude import build_extractor
+from ..forecast import compute_reorder
+from ..matching.normalize import parse_name
+from ..matching.ranker import ClaudeRanker
+from ..models import ADJUSTMENT, SALE, WRITEOFF, Invoice, Product, StockMovement
+from ..schemas import ConfirmIn, MovementIn, ProductIn
+from ..services import InvoiceService, NeedsDecision
+from .serializers import invoice_to_dict, product_to_dict
+
+MAX_UPLOAD = 25 * 1024 * 1024
+
+
+def create_app(settings: Settings | None = None, extractor=None, ranker=None) -> FastAPI:
+    cfg = settings or get_settings()
+    engine = make_engine(cfg.database_url)
+    init_db(engine)
+    SessionLocal = make_session_factory(engine)
+
+    app = FastAPI(title="Warehouse AI", version=__version__)
+    app.state.settings = cfg
+    app.state.session_factory = SessionLocal
+    app.state._extractor = extractor
+    app.state._ranker = ranker
+
+    # ------------------------------------------------------------------ залежності
+    def get_session() -> Iterator[Session]:
+        with SessionLocal() as s:
+            yield s
+
+    def require_key(request: Request) -> None:
+        if not cfg.api_key:
+            return
+        supplied = request.headers.get("x-api-key") or ""
+        if not hmac.compare_digest(supplied, cfg.api_key):
+            raise HTTPException(401, "Невірний або відсутній API-ключ")
+
+    auth = [Depends(require_key)]
+
+    def get_backend(session: Session = Depends(get_session)) -> InventoryBackend:
+        try:
+            return build_backend(cfg, session)
+        except BackendError as exc:
+            raise HTTPException(503, str(exc)) from exc
+
+    def get_service(session: Session = Depends(get_session), backend: InventoryBackend = Depends(get_backend)) -> InvoiceService:
+        if app.state._extractor is None:
+            try:
+                app.state._extractor = build_extractor(cfg)
+            except ExtractionError as exc:
+                raise HTTPException(503, str(exc)) from exc
+        r = app.state._ranker
+        if r is None and cfg.use_llm_ranker and cfg.anthropic_api_key and cfg.extractor == "claude":
+            r = app.state._ranker = ClaudeRanker(cfg.anthropic_api_key, cfg.anthropic_model)
+        return InvoiceService(session, backend, app.state._extractor, cfg, ranker=r)
+
+    # ------------------------------------------------------------------ службові
+    @app.get("/health")
+    def health():
+        return {"status": "ok", "version": __version__}
+
+    @app.get("/", response_class=HTMLResponse, include_in_schema=False)
+    def index():
+        return resources.files("warehouse.web").joinpath("index.html").read_text("utf-8")
+
+    @app.get("/api/info", dependencies=auth)
+    def info():
+        return {"version": __version__, "backend": cfg.backend, "extractor": cfg.extractor, "auth_required": bool(cfg.api_key)}
+
+    # ------------------------------------------------------------------ накладні
+    @app.post("/api/invoices", dependencies=auth, status_code=201)
+    def upload_invoice(file: UploadFile = File(...), svc: InvoiceService = Depends(get_service)):
+        data = file.file.read(MAX_UPLOAD + 1)
+        if len(data) > MAX_UPLOAD:
+            raise HTTPException(413, "Файл завеликий (максимум 25 МБ)")
+        try:
+            inv = svc.ingest(data, source="web")
+        except ImageError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        except ExtractionError as exc:
+            raise HTTPException(502, f"Не вдалося розпізнати накладну: {exc}") from exc
+        return invoice_to_dict(inv)
+
+    @app.get("/api/invoices", dependencies=auth)
+    def list_invoices(status: str | None = None, limit: int = Query(50, le=200), session: Session = Depends(get_session)):
+        q = select(Invoice).order_by(Invoice.id.desc()).limit(limit)
+        if status:
+            q = q.where(Invoice.status == status)
+        return [invoice_to_dict(i, lines=False) for i in session.scalars(q)]
+
+    def _invoice_or_404(session: Session, invoice_id: int) -> Invoice:
+        inv = session.get(Invoice, invoice_id)
+        if inv is None:
+            raise HTTPException(404, "Накладної не знайдено")
+        return inv
+
+    @app.get("/api/invoices/{invoice_id}", dependencies=auth)
+    def get_invoice(invoice_id: int, session: Session = Depends(get_session)):
+        return invoice_to_dict(_invoice_or_404(session, invoice_id))
+
+    @app.get("/api/invoices/{invoice_id}/image", dependencies=auth)
+    def invoice_image(invoice_id: int, session: Session = Depends(get_session)):
+        inv = _invoice_or_404(session, invoice_id)
+        if not inv.image_path:
+            raise HTTPException(404, "Немає зображення")
+        return FileResponse(inv.image_path)
+
+    @app.post("/api/invoices/{invoice_id}/confirm", dependencies=auth)
+    def confirm_invoice(invoice_id: int, body: ConfirmIn | None = None, svc: InvoiceService = Depends(get_service)):
+        body = body or ConfirmIn()
+        try:
+            inv = svc.confirm(invoice_id, body.decisions, create_missing=body.create_missing)
+        except NeedsDecision as exc:
+            return JSONResponse(
+                status_code=409,
+                content={"detail": "Для частини рядків потрібне рішення", "line_ids": exc.line_ids},
+            )
+        except LookupError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        return invoice_to_dict(inv)
+
+    @app.post("/api/invoices/{invoice_id}/retry", dependencies=auth)
+    def retry_invoice(invoice_id: int, svc: InvoiceService = Depends(get_service)):
+        try:
+            return invoice_to_dict(svc.retry_sync(invoice_id))
+        except LookupError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+
+    @app.post("/api/invoices/{invoice_id}/reject", dependencies=auth)
+    def reject_invoice(invoice_id: int, svc: InvoiceService = Depends(get_service)):
+        try:
+            return invoice_to_dict(svc.reject(invoice_id))
+        except LookupError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+
+    # ------------------------------------------------------------------ каталог
+    @app.get("/api/products", dependencies=auth)
+    def list_products(q: str = "", limit: int = Query(30, le=200), session: Session = Depends(get_session)):
+        stmt = select(Product).where(Product.active.is_(True)).order_by(Product.name).limit(limit)
+        for token in parse_name(q).tokens:
+            stmt = stmt.where(Product.norm_name.contains(token))
+        return [product_to_dict(p) for p in session.scalars(stmt)]
+
+    @app.post("/api/products", dependencies=auth, status_code=201)
+    def create_product(body: ProductIn, session: Session = Depends(get_session), backend: InventoryBackend = Depends(get_backend)):
+        if backend.catalog_is_external:
+            raise HTTPException(400, "Каталог ведеться в 1С — створіть товар там і виконайте синхронізацію")
+        p = Product(**body.model_dump(), norm_name=parse_name(body.name).norm)
+        session.add(p)
+        session.commit()
+        return product_to_dict(p)
+
+    @app.post("/api/catalog/sync", dependencies=auth)
+    def catalog_sync(session: Session = Depends(get_session), backend: InventoryBackend = Depends(get_backend)):
+        try:
+            return sync_catalog(session, backend)
+        except BackendError as exc:
+            raise HTTPException(502, str(exc)) from exc
+
+    # ------------------------------------------------------------------ рух, залишки, алерти
+    @app.post("/api/movements", dependencies=auth, status_code=201)
+    def add_movement(body: MovementIn, session: Session = Depends(get_session), backend: InventoryBackend = Depends(get_backend)):
+        if backend.catalog_is_external:
+            raise HTTPException(400, "Продажі та списання ведуться в 1С; тут вони лише читаються")
+        if session.get(Product, body.product_id) is None:
+            raise HTTPException(404, "Товару не знайдено")
+        sign, kind = {
+            "sale": (-1, SALE), "writeoff": (-1, WRITEOFF),
+            "adjustment_plus": (1, ADJUSTMENT), "adjustment_minus": (-1, ADJUSTMENT),
+        }[body.kind]
+        when = datetime.combine(body.occurred_at or date.today(), datetime.min.time())
+        m = StockMovement(product_id=body.product_id, qty=sign * body.qty, kind=kind, occurred_at=when, note=body.note)
+        session.add(m)
+        session.commit()
+        return {"id": m.id}
+
+    def _safe(fn, *a):
+        try:
+            return fn(*a)
+        except BackendError as exc:
+            raise HTTPException(502, str(exc)) from exc
+
+    @app.get("/api/stock", dependencies=auth)
+    def stock(session: Session = Depends(get_session), backend: InventoryBackend = Depends(get_backend)):
+        return _safe(reports.stock_report, session, backend)
+
+    @app.get("/api/alerts", dependencies=auth)
+    def alerts(
+        all: bool = False, session: Session = Depends(get_session), backend: InventoryBackend = Depends(get_backend)
+    ):
+        items = _safe(compute_reorder, session, backend, cfg)
+        return [i.to_dict() for i in items if all or i.status != "ok"]
+
+    # ------------------------------------------------------------------ звіти
+    @app.get("/api/reports/spend", dependencies=auth)
+    def report_spend(days: int = 30, session: Session = Depends(get_session)):
+        return reports.supplier_spend(session, since=date.today() - timedelta(days=days))
+
+    @app.get("/api/reports/price-changes", dependencies=auth)
+    def report_price_changes(min_pct: float = 5.0, session: Session = Depends(get_session)):
+        return reports.price_changes(session, min_pct)
+
+    @app.get("/api/reports/dead-stock", dependencies=auth)
+    def report_dead_stock(days: int = 60, session: Session = Depends(get_session), backend: InventoryBackend = Depends(get_backend)):
+        return _safe(reports.dead_stock, session, backend, days)
+
+    @app.get("/api/reports/metrics", dependencies=auth)
+    def report_metrics(session: Session = Depends(get_session)):
+        return reports.metrics(session, cfg)
+
+    return app

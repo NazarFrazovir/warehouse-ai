@@ -58,6 +58,22 @@ class Parsed:
     loose_numbers: list[float] = field(default_factory=list)
 
 
+_TRANSLIT_MULTI = [("sch", "щ"), ("sh", "ш"), ("ch", "ч"), ("zh", "ж"), ("kh", "х"), ("ts", "ц"),
+                   ("yu", "ю"), ("ya", "я"), ("ph", "ф"), ("ck", "к"), ("oo", "у"), ("ee", "и")]
+_TRANSLIT = str.maketrans({
+    "a": "а", "b": "б", "c": "к", "d": "д", "e": "е", "f": "ф", "g": "г", "h": "х", "i": "и", "j": "дж",
+    "k": "к", "l": "л", "m": "м", "n": "н", "o": "о", "p": "п", "q": "к", "r": "р", "s": "с", "t": "т",
+    "u": "у", "v": "в", "w": "в", "x": "кс", "y": "и", "z": "з",
+})
+
+
+def _translit(word: str) -> str:
+    """Латинський бренд → кирилиця (фонетично), щоб «Sandora» і «Сандора» були одним словом."""
+    for lat, cyr in _TRANSLIT_MULTI:
+        word = word.replace(lat, cyr)
+    return word.translate(_TRANSLIT)
+
+
 def _fix_mixed_script(word: str) -> str:
     if _CYR.search(word) and re.search(r"[a-z]", word):
         return word.translate(_LAT2CYR)
@@ -102,7 +118,10 @@ def parse_name(raw: str) -> Parsed:
 
     tokens: list[str] = []
     for w_ in _RE_WORD.findall(rest_s):
-        w_ = _fix_mixed_script(w_).translate(_UKR_RU).strip("'")
+        w_ = _fix_mixed_script(w_)
+        if not _CYR.search(w_):
+            w_ = _translit(w_)
+        w_ = w_.translate(_UKR_RU).strip("'")
         if len(w_) >= 2 and w_ not in STOPWORDS:
             tokens.append(w_)
 

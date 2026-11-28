@@ -1,0 +1,33 @@
+# docker compose up -d --build   (потрібен файл .env, див. .env.example)
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: warehouse
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
+      POSTGRES_DB: warehouse
+    volumes: [pgdata:/var/lib/postgresql/data]
+
+  api:
+    build: .
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://warehouse:${POSTGRES_PASSWORD:-change-me}@db:5432/warehouse
+      UPLOAD_DIR: /data/uploads
+    volumes: [uploads:/data/uploads, ./exchange:/app/exchange]
+    ports: ["8000:8000"]
+    depends_on: [db]
+
+  bot:
+    build: .
+    command: ["warehouse", "bot"]
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://warehouse:${POSTGRES_PASSWORD:-change-me}@db:5432/warehouse
+      UPLOAD_DIR: /data/uploads
+    volumes: [uploads:/data/uploads]
+    depends_on: [db]
+
+volumes:
+  pgdata:
+  uploads:

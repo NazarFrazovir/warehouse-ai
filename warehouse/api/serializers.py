@@ -1,0 +1,38 @@
+from __future__ import annotations
+
+from ..models import Invoice, InvoiceLine, Product
+
+
+def product_to_dict(p: Product) -> dict:
+    return {
+        "id": p.id, "name": p.name, "unit": p.unit, "barcode": p.barcode, "sku": p.sku,
+        "category": p.category, "min_stock": p.min_stock, "lead_time_days": p.lead_time_days,
+        "external_id": p.external_id,
+    }
+
+
+def line_to_dict(ln: InvoiceLine) -> dict:
+    return {
+        "id": ln.id, "position": ln.position, "raw_name": ln.raw_name, "supplier_sku": ln.supplier_sku,
+        "barcode": ln.barcode, "unit": ln.unit, "qty": ln.qty, "price": ln.price, "amount": ln.amount,
+        "vat_rate": ln.vat_rate,
+        "match_status": ln.match_status, "match_confidence": ln.match_confidence, "match_method": ln.match_method,
+        "candidates": ln.candidates or [],
+        "product_id": ln.product_id, "product_name": ln.product.name if ln.product else None,
+        "resolution": ln.resolution, "warning": ln.warning,
+    }
+
+
+def invoice_to_dict(inv: Invoice, lines: bool = True) -> dict:
+    d = {
+        "id": inv.id, "status": inv.status, "source": inv.source,
+        "supplier_name": inv.supplier_name, "supplier_edrpou": inv.supplier_edrpou, "supplier_id": inv.supplier_id,
+        "number": inv.number, "date": inv.doc_date.isoformat() if inv.doc_date else None,
+        "total": inv.total, "currency": inv.currency,
+        "warnings": inv.warnings or [], "external_doc_id": inv.external_doc_id, "sync_error": inv.sync_error,
+        "created_at": inv.created_at.isoformat(), "line_count": len(inv.lines),
+        "needs_attention": sum(1 for ln in inv.lines if ln.match_status != "auto" or ln.warning),
+    }
+    if lines:
+        d["lines"] = [line_to_dict(ln) for ln in inv.lines]
+    return d

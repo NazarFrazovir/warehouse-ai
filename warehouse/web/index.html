@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Склад · розпізнавання накладних</title>
+<style>
+  :root { --bg:#f5f6f8; --card:#fff; --ink:#1c2230; --mute:#6b7385; --line:#e3e6ec; --brand:#2f6fed;
+          --ok:#1b8a4b; --okbg:#e5f6ec; --warn:#a56200; --warnbg:#fff3dc; --bad:#b3261e; --badbg:#fde8e6; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--ink); }
+  header { background:var(--card); border-bottom:1px solid var(--line); padding:12px 20px; display:flex; gap:16px; align-items:center; flex-wrap:wrap; position:sticky; top:0; z-index:5; }
+  header h1 { font-size:17px; margin:0; }
+  .badge { font-size:12px; padding:2px 8px; border-radius:99px; background:#eef2ff; color:var(--brand); }
+  nav { display:flex; gap:4px; margin-left:auto; flex-wrap:wrap; }
+  nav button { border:0; background:none; padding:8px 14px; border-radius:8px; font:inherit; color:var(--mute); cursor:pointer; }
+  nav button.active { background:#eef2ff; color:var(--brand); font-weight:600; }
+  main { max-width:1180px; margin:20px auto; padding:0 16px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:16px; }
+  .row { display:flex; gap:12px; flex-wrap:wrap; align-items:center; }
+  button.btn { border:1px solid var(--line); background:#fff; padding:9px 14px; border-radius:9px; font:inherit; cursor:pointer; }
+  button.btn:hover { border-color:var(--brand); }
+  button.primary { background:var(--brand); color:#fff; border-color:var(--brand); }
+  button.danger { color:var(--bad); }
+  button:disabled { opacity:.5; cursor:default; }
+  .drop { border:2px dashed #c5cbd8; border-radius:12px; padding:22px; text-align:center; color:var(--mute); }
+  .drop.over { border-color:var(--brand); background:#f2f6ff; }
+  table { width:100%; border-collapse:collapse; }
+  th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:var(--mute); font-weight:600; }
+  td.num, th.num { text-align:right; white-space:nowrap; }
+  .chip { display:inline-block; font-size:12px; padding:2px 8px; border-radius:99px; white-space:nowrap; }
+  .c-auto, .c-confirmed, .c-ready, .c-ok { background:var(--okbg); color:var(--ok); }
+  .c-suggested, .c-needs_review, .c-reorder { background:var(--warnbg); color:var(--warn); }
+  .c-unmatched, .c-sync_failed, .c-out, .c-rejected { background:var(--badbg); color:var(--bad); }
+  .warn { color:var(--warn); font-size:13px; margin-top:4px; }
+  .mute { color:var(--mute); font-size:13px; }
+  select, input[type=text] { font:inherit; padding:7px 8px; border:1px solid var(--line); border-radius:8px; max-width:100%; }
+  select { min-width:260px; }
+  .split { display:grid; grid-template-columns:minmax(220px,340px) 1fr; gap:16px; }
+  @media (max-width:860px){ .split{grid-template-columns:1fr;} select{min-width:0;width:100%;} }
+  .split img { width:100%; border-radius:8px; border:1px solid var(--line); }
+  .list-item { display:flex; gap:12px; align-items:center; padding:10px 4px; border-bottom:1px solid var(--line); cursor:pointer; }
+  .list-item:hover { background:#fafbfd; }
+  .grow { flex:1; min-width:0; }
+  .kpi { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:12px; }
+  .kpi div { background:#fafbfd; border:1px solid var(--line); border-radius:10px; padding:12px; }
+  .kpi b { display:block; font-size:24px; }
+  .toast { position:fixed; bottom:20px; left:50%; transform:translateX(-50%); background:#1c2230; color:#fff; padding:10px 16px; border-radius:10px; z-index:20; max-width:90%; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>📦 Склад · накладні</h1>
+  <span class="badge" id="backend">…</span>
+  <nav id="tabs">
+    <button data-tab="invoices" class="active">Накладні</button>
+    <button data-tab="stock">Залишки й алерти</button>
+    <button data-tab="reports">Звіти</button>
+    <button data-tab="impact">Ефект</button>
+  </nav>
+</header>
+<main>
+  <section id="tab-invoices">
+    <div class="card" id="upload">
+      <div class="drop" id="drop">
+        <div style="font-size:15px;margin-bottom:10px">Сфотографуйте або завантажте накладну — решту зробить система</div>
+        <div class="row" style="justify-content:center">
+          <button class="btn primary" id="btn-camera">📷 Сфотографувати</button>
+          <button class="btn" id="btn-gallery">🖼 Обрати з галереї / файлів</button>
+        </div>
+        <div class="mute" style="margin-top:10px">або перетягніть файли сюди · JPEG, PNG, HEIC, PDF</div>
+        <input id="in-camera" type="file" accept="image/*" capture="environment" hidden>
+        <input id="in-gallery" type="file" accept="image/*,application/pdf" multiple hidden>
+      </div>
+      <div id="progress" class="mute" style="margin-top:8px"></div>
+    </div>
+    <div class="card" id="list-card"><div id="invoice-list">Завантаження…</div></div>
+    <div id="review" hidden></div>
+  </section>
+
+  <section id="tab-stock" hidden>
+    <div class="card"><h3 style="margin-top:0">⚠️ Потрібно дозамовити</h3><div id="alerts"></div></div>
+    <div class="card"><h3 style="margin-top:0">Залишки</h3><div id="stock"></div></div>
+  </section>
+
+  <section id="tab-reports" hidden>
+    <div class="card"><h3 style="margin-top:0">Витрати по постачальниках (30 днів)</h3><div id="r-spend"></div></div>
+    <div class="card"><h3 style="margin-top:0">Зміни цін закупівлі</h3><div id="r-prices"></div></div>
+    <div class="card"><h3 style="margin-top:0">Товари без руху (60 днів)</h3><div id="r-dead"></div></div>
+  </section>
+
+  <section id="tab-impact" hidden>
+    <div class="card"><div class="kpi" id="kpi"></div><p class="mute" id="assump"></p></div>
+  </section>
+</main>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt = (n, d=2) => n == null ? "—" : Number(n).toLocaleString("uk-UA", {maximumFractionDigits:d});
+const STATUS = {ready:"готова в один клік", needs_review:"потребує перевірки", confirmed:"оприбутковано",
+                sync_failed:"не передано в облік", rejected:"відхилено", auto:"авто", suggested:"підказка", unmatched:"не знайдено",
+                out:"закінчився", reorder:"дозамовити", ok:"ок"};
+const chip = s => `<span class="chip c-${esc(s)}">${esc(STATUS[s] || s)}</span>`;
+let KEY = localStorage.getItem("apikey") || "";
+
+function toast(msg, ms=4000) { const t=$("#toast"); t.textContent=msg; t.hidden=false; clearTimeout(t._h); t._h=setTimeout(()=>t.hidden=true, ms); }
+
+async function api(path, opts={}) {
+  opts.headers = {...(opts.headers||{}), "X-API-Key": KEY};
+  let r = await fetch(path, opts);
+  if (r.status === 401) {
+    KEY = prompt("Введіть API-ключ") || ""; localStorage.setItem("apikey", KEY);
+    opts.headers["X-API-Key"] = KEY; r = await fetch(path, opts);
+  }
+  const body = r.headers.get("content-type")?.includes("json") ? await r.json() : null;
+  if (!r.ok) { const e = new Error(body?.detail || r.statusText); e.status = r.status; e.body = body; throw e; }
+  return body;
+}
+
+// ---------------- вкладки
+document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("active", x === b));
+  document.querySelectorAll("main > section").forEach(s => s.hidden = s.id !== "tab-" + b.dataset.tab);
+  ({invoices:loadInvoices, stock:loadStock, reports:loadReports, impact:loadImpact})[b.dataset.tab]();
+});
+
+// ---------------- завантаження
+$("#btn-camera").onclick = () => $("#in-camera").click();
+$("#btn-gallery").onclick = () => $("#in-gallery").click();
+$("#in-camera").onchange = e => upload([...e.target.files]);
+$("#in-gallery").onchange = e => upload([...e.target.files]);
+const drop = $("#drop");
+["dragover","dragenter"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave","drop"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove("over"); }));
+drop.addEventListener("drop", e => upload([...e.dataTransfer.files]));
+
+async function upload(files) {
+  let last = null;
+  for (const [i, f] of files.entries()) {
+    $("#progress").textContent = `Розпізнаю ${i+1}/${files.length}: ${f.name}…`;
+    const fd = new FormData(); fd.append("file", f);
+    try { last = await api("/api/invoices", {method:"POST", body:fd}); }
+    catch (e) { toast(`${f.name}: ${e.message}`, 7000); }
+  }
+  $("#progress").textContent = ""; $("#in-camera").value = $("#in-gallery").value = "";
+  await loadInvoices();
+  if (last && files.length === 1) openInvoice(last.id);
+}
+
+// ---------------- список накладних
+async function loadInvoices() {
+  $("#review").hidden = true; $("#upload").hidden = false; $("#list-card").hidden = false;
+  const list = await api("/api/invoices");
+  $("#invoice-list").innerHTML = list.length ? list.map(i => `
+    <div class="list-item" data-id="${i.id}">
+      <div class="grow"><b>${esc(i.supplier_name || "Постачальник не визначений")}</b>
+        <div class="mute">№ ${esc(i.number || "—")} · ${esc(i.date || "—")} · ${i.line_count} рядків${i.needs_attention ? ` · потребують уваги: ${i.needs_attention}` : ""}</div></div>
+      <div class="num">${fmt(i.total)} ${esc(i.currency)}</div>${chip(i.status)}
+    </div>`).join("") : '<div class="mute">Накладних ще немає — завантажте першу.</div>';
+  document.querySelectorAll(".list-item").forEach(el => el.onclick = () => openInvoice(el.dataset.id));
+}
+
+// ---------------- перевірка накладної
+let CUR = null;
+async function openInvoice(id) {
+  CUR = await api(`/api/invoices/${id}`);
+  renderReview();
+}
+
+function optionsFor(l) {
+  const seen = new Set(), opts = [];
+  const add = (id, label, sel) => { if (id != null && !seen.has(id)) { seen.add(id); opts.push(`<option value="${id}" ${sel ? "selected" : ""}>${esc(label)}</option>`); } };
+  if (l.product_id) add(l.product_id, l.product_name, true);
+  (l.candidates || []).forEach(c => add(c.product_id, `${c.name} (${Math.round(c.score*100)}%)`, false));
+  const pre = l.product_id ? "" : "selected";
+  return `<option value="" ${pre} disabled>— оберіть товар —</option>` + opts.join("") +
+         `<option value="new">➕ Створити новий товар</option><option value="skip">⏭ Пропустити рядок</option>`;
+}
+
+function renderReview() {
+  const inv = CUR, done = inv.status === "confirmed" || inv.status === "rejected";
+  $("#upload").hidden = true; $("#list-card").hidden = true;
+  const el = $("#review"); el.hidden = false;
+  el.innerHTML = `
+  <div class="card">
+    <div class="row"><button class="btn" id="back">← До списку</button>
+      <div class="grow"><b>${esc(inv.supplier_name || "Постачальник не визначений")}</b>
+        <span class="mute"> ЄДРПОУ ${esc(inv.supplier_edrpou || "—")} · № ${esc(inv.number || "—")} · ${esc(inv.date || "—")}</span></div>
+      <div><b>${fmt(inv.total)} ${esc(inv.currency)}</b></div>${chip(inv.status)}</div>
+    ${(inv.warnings||[]).map(w => `<div class="warn">⚠️ ${esc(w)}</div>`).join("")}
+    ${inv.sync_error ? `<div class="warn" style="color:var(--bad)">Помилка передачі в облік: ${esc(inv.sync_error)}</div>` : ""}
+  </div>
+  <div class="split">
+    <div class="card"><img id="pic" alt="накладна"></div>
+    <div class="card" style="overflow-x:auto">
+      <table><thead><tr><th>#</th><th>Як у накладній</th><th>Товар у каталозі</th><th class="num">К-сть</th><th class="num">Ціна</th><th class="num">Сума</th></tr></thead>
+      <tbody>${inv.lines.map(l => `
+        <tr data-line="${l.id}"><td>${l.position}</td>
+          <td>${esc(l.raw_name)}<div>${chip(l.match_status)} <span class="mute">${Math.round(l.match_confidence*100)}%${l.match_method ? " · " + esc(l.match_method) : ""}</span></div>
+              ${l.warning ? `<div class="warn">⚠️ ${esc(l.warning)}</div>` : ""}</td>
+          <td>${done ? esc(l.product_name || (l.resolution === "skipped" ? "пропущено" : "—")) :
+               `<select class="pick">${optionsFor(l)}</select><div><input type="text" class="find" placeholder="🔍 знайти інший товар"></div>`}</td>
+          <td class="num">${fmt(l.qty, 3)} ${esc(l.unit || "")}</td><td class="num">${fmt(l.price)}</td><td class="num">${fmt(l.amount)}</td></tr>`).join("")}
+      </tbody></table>
+      <div class="row" style="margin-top:14px">
+        ${!done && inv.status !== "sync_failed" ? `<button class="btn primary" id="confirm">✅ Підтвердити</button>
+          <button class="btn" id="confirm-new">Підтвердити, невідомі → нові товари</button>
+          <button class="btn danger" id="reject">Відхилити</button>` : ""}
+        ${inv.status === "sync_failed" ? `<button class="btn primary" id="retry">🔁 Повторити передачу</button>` : ""}
+        ${inv.external_doc_id ? `<span class="mute">Документ: ${esc(inv.external_doc_id)}</span>` : ""}
+      </div>
+    </div>
+  </div>`;
+  $("#back").onclick = loadInvoices;
+  fetch(`/api/invoices/${inv.id}/image`, {headers:{"X-API-Key": KEY}}).then(r => r.ok ? r.blob() : null)
+    .then(b => { if (b && $("#pic")) $("#pic").src = URL.createObjectURL(b); });
+
+  el.querySelectorAll("tr[data-line]").forEach(tr => {
+    const inp = tr.querySelector(".find"), sel = tr.querySelector(".pick");
+    if (!inp) return;
+    let h; inp.oninput = () => { clearTimeout(h); h = setTimeout(async () => {
+      if (inp.value.trim().length < 2) return;
+      const found = await api("/api/products?q=" + encodeURIComponent(inp.value));
+      found.forEach(p => { if (![...sel.options].some(o => o.value == p.id)) sel.add(new Option(p.name, p.id), 1); });
+      if (found[0]) sel.value = found[0].id;
+    }, 300); };
+  });
+
+  const send = async (createMissing) => {
+    const decisions = {};
+    el.querySelectorAll("tr[data-line]").forEach(tr => { const v = tr.querySelector(".pick")?.value; if (v) decisions[tr.dataset.line] = v === "new" || v === "skip" ? v : Number(v); });
+    try { CUR = await api(`/api/invoices/${inv.id}/confirm`, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({decisions, create_missing:createMissing})});
+      toast(CUR.status === "confirmed" ? "Накладну оприбутковано ✅" : "Збережено, але передати в облік не вдалося"); renderReview(); }
+    catch (e) { if (e.status === 409) { toast(`Оберіть товар для ${e.body.line_ids.length} рядк. (або «Невідомі → нові»)`, 6000);
+        e.body.line_ids.forEach(id => el.querySelector(`tr[data-line="${id}"]`)?.style.setProperty("background", "var(--warnbg)")); }
+      else toast(e.message, 7000); }
+  };
+  $("#confirm")?.addEventListener("click", () => send(false));
+  $("#confirm-new")?.addEventListener("click", () => send(true));
+  $("#reject")?.addEventListener("click", async () => { await api(`/api/invoices/${inv.id}/reject`, {method:"POST"}); loadInvoices(); });
+  $("#retry")?.addEventListener("click", async () => { try { CUR = await api(`/api/invoices/${inv.id}/retry`, {method:"POST"}); toast(CUR.status === "confirmed" ? "Передано ✅" : "Знову не вдалося"); renderReview(); } catch (e) { toast(e.message); } });
+}
+
+// ---------------- залишки та алерти
+const table = (cols, rows) => rows.length ? `<table><thead><tr>${cols.map(c => `<th class="${c.num ? "num" : ""}">${esc(c.h)}</th>`).join("")}</tr></thead><tbody>${
+  rows.map(r => `<tr>${cols.map(c => `<td class="${c.num ? "num" : ""}">${c.html ? c.f(r) : esc(c.f(r))}</td>`).join("")}</tr>`).join("")}</tbody></table>` : '<div class="mute">Немає даних</div>';
+
+async function loadStock() {
+  try {
+    const [al, st] = await Promise.all([api("/api/alerts"), api("/api/stock")]);
+    $("#alerts").innerHTML = table([
+      {h:"Товар", f:r=>r.name}, {h:"Статус", f:r=>chip(r.status), html:true},
+      {h:"Залишок", num:1, f:r=>`${fmt(r.stock)} ${r.unit}`}, {h:"Витрата/добу", num:1, f:r=>fmt(r.avg_daily)},
+      {h:"Вистачить на", num:1, f:r=>r.days_left == null ? "—" : `${fmt(r.days_left,1)} дн.`},
+      {h:"Замовити", num:1, f:r=>`${r.recommended_qty} ${r.unit}`}], al) ;
+    $("#stock").innerHTML = table([
+      {h:"Товар", f:r=>r.name}, {h:"Залишок", num:1, f:r=>`${fmt(r.stock)} ${r.unit}`},
+      {h:"Остання ціна", num:1, f:r=>fmt(r.last_price)}, {h:"Вартість", num:1, f:r=>fmt(r.value)}], st);
+  } catch (e) { toast(e.message, 7000); }
+}
+
+async function loadReports() {
+  try {
+    const [sp, pc, dd] = await Promise.all([api("/api/reports/spend"), api("/api/reports/price-changes"), api("/api/reports/dead-stock")]);
+    $("#r-spend").innerHTML = table([{h:"Постачальник", f:r=>r.supplier}, {h:"Накладних", num:1, f:r=>r.invoices}, {h:"Сума", num:1, f:r=>fmt(r.amount)}], sp);
+    $("#r-prices").innerHTML = table([{h:"Товар", f:r=>r.product}, {h:"Постачальник", f:r=>r.supplier}, {h:"Було", num:1, f:r=>fmt(r.previous_price)},
+      {h:"Стало", num:1, f:r=>fmt(r.current_price)}, {h:"Зміна", num:1, f:r=>`${r.change_pct > 0 ? "+" : ""}${r.change_pct}%`}], pc);
+    $("#r-dead").innerHTML = table([{h:"Товар", f:r=>r.product}, {h:"Залишок", num:1, f:r=>`${fmt(r.stock)} ${r.unit}`}, {h:"Заморожено", num:1, f:r=>fmt(r.frozen_value)}], dd);
+  } catch (e) { toast(e.message, 7000); }
+}
+
+async function loadImpact() {
+  const m = await api("/api/reports/metrics");
+  const k = (v, l, suf="") => `<div><b>${v == null ? "—" : fmt(v, 1) + suf}</b>${esc(l)}</div>`;
+  $("#kpi").innerHTML = k(m.saved_minutes, "хв заощаджено", "") + k(m.saved_pct, "% часу на введення", "") + k(m.auto_match_rate_pct, "% рядків зіставлено автоматично", "") +
+    k(m.auto_precision_pct, "% автоматичних рішень без виправлень", "") + k(m.lines_confirmed, "рядків оброблено", "") + k(m.invoices_confirmed, "накладних оприбутковано", "");
+  $("#assump").textContent = `Модель часу: вручну ${m.assumptions.manual_seconds_per_line} с на рядок, перевірка підказки ${m.assumptions.review_seconds_per_line} с. Змінюється в налаштуваннях.`;
+}
+
+(async () => {
+  try { const i = await api("/api/info"); $("#backend").textContent = ({native:"власний облік", onec_odata:"1С · OData", onec_file:"1С · файли"})[i.backend] || i.backend;
+        if (i.extractor === "mock") $("#backend").textContent += " · ДЕМО-розпізнавання"; } catch {}
+  loadInvoices().catch(e => toast(e.message));
+})();
+</script>
+</body>
+</html>
