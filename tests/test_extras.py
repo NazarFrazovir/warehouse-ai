@@ -199,3 +199,97 @@ def test_demo_mode_is_flagged_on_every_invoice(session, settings):
 def test_bot_summary_shows_brand_and_code():
     inv = {**INV, "lines": [{**INV["lines"][0], "brand": "SACHS", "supplier_sku": "101 497", "article": None}]}
     assert "SACHS · 101 497" in format_invoice(inv)
+
+
+# ---------------------------------------------------------------- помилки Anthropic API → зрозумілі повідомлення
+def _sdk_client(handler):
+    import anthropic
+
+    httpx2 = pytest.importorskip("httpx2")
+    return anthropic.Anthropic(api_key="sk-ant-test", max_retries=0,
+                               http_client=anthropic.DefaultHttpxClient(transport=httpx2.MockTransport(handler)))
+
+
+@pytest.mark.parametrize("status,etype,message,expected", [
+    (401, "authentication_error", "invalid x-api-key", "ANTHROPIC_API_KEY"),
+    (400, "invalid_request_error", "Your credit balance is too low to access the Anthropic API", "Поповніть баланс"),
+    (404, "not_found_error", "model: nope", "ANTHROPIC_MODEL"),
+    (429, "rate_limit_error", "slow down", "ліміт запитів"),
+    (529, "overloaded_error", "Overloaded", "тимчасово недоступний"),
+])
+def test_anthropic_errors_become_actionable_messages(status, etype, message, expected):
+    httpx2 = pytest.importorskip("httpx2")
+    client = _sdk_client(lambda req: httpx2.Response(status, json={"type": "error", "error": {"type": etype, "message": message}}))
+    with pytest.raises(ExtractionError, match=expected):
+        ClaudeExtractor(None, "claude-sonnet-5-5", client=client).extract(tiny_jpeg(), "image/jpeg")
+
+
+def test_anthropic_connection_failure_message():
+    httpx2 = pytest.importorskip("httpx2")
+
+    def boom(req):
+        raise httpx2.ConnectError("no route")
+
+    with pytest.raises(ExtractionError, match="api.anthropic.com"):
+        ClaudeExtractor(None, "m", client=_sdk_client(boom)).extract(tiny_jpeg(), "image/jpeg")
+
+
+def test_real_sdk_request_roundtrip():
+    """Запит формується коректно SDK-шною серіалізацією, а tool_use розбирається в ExtractedInvoice."""
+    httpx2 = pytest.importorskip("httpx2")
+    seen = {}
+
+    def handler(req):
+        import json
+
+        seen.update(json.loads(req.content))
+        return httpx2.Response(200, json={
+            "id": "m", "type": "message", "role": "assistant", "model": "x", "stop_reason": "tool_use",
+            "usage": {"input_tokens": 1, "output_tokens": 1},
+            "content": [{"type": "tool_use", "id": "t", "name": "record_invoice",
+                         "input": {"lines": [{"name": "К-Т СКЛООЧ.", "supplier_sku": "3 397 014 615", "brand": "BOSCH", "quantity": 1, "price": 20.84}]}}]})
+
+    out = ClaudeExtractor(None, "claude-sonnet-5-5", client=_sdk_client(handler)).extract(tiny_jpeg(), "image/jpeg")
+    assert out.lines[0].brand == "BOSCH" and out.lines[0].supplier_sku == "3 397 014 615"
+    assert seen["tool_choice"] == {"type": "tool", "name": "record_invoice"}
+    assert seen["messages"][0]["content"][0]["source"]["media_type"] == "image/jpeg"
+
+
+# ---------------------------------------------------------------- API ніколи не віддає голий «Internal Server Error»
+def _client_with(extractor, tmp_path):
+    from fastapi.testclient import TestClient
+
+    from warehouse.api import create_app
+
+    cfg = Settings(database_url="sqlite://", upload_dir=str(tmp_path / "up"), extractor="claude", use_llm_ranker=False, _env_file=None)
+    return TestClient(create_app(cfg, extractor=extractor), raise_server_exceptions=False)
+
+
+class _Boom:
+    def __init__(self, exc):
+        self.exc = exc
+
+    def extract(self, data, media_type):
+        raise self.exc
+
+
+def test_upload_reports_extraction_failure_reason(tmp_path):
+    c = _client_with(_Boom(ExtractionError("Anthropic відхилив ключ API (401)")), tmp_path)
+    r = c.post("/api/invoices", files={"file": ("n.jpg", tiny_jpeg(), "image/jpeg")})
+    assert r.status_code == 502 and "ключ API" in r.json()["detail"]
+
+
+def test_unexpected_crash_returns_json_with_reason(tmp_path):
+    c = _client_with(_Boom(RuntimeError("щось несподіване")), tmp_path)
+    r = c.post("/api/invoices", files={"file": ("n.jpg", tiny_jpeg(), "image/jpeg")})
+    assert r.status_code == 500
+    assert "RuntimeError" in r.json()["detail"] and "щось несподіване" in r.json()["detail"]
+
+
+def test_overlong_fields_from_ocr_do_not_crash(session, settings):
+    from warehouse.services import InvoiceService
+
+    payload = {"supplier_name": "П" * 400, "number": "N" * 200, "total": 10.0,
+               "lines": [{"name": "Н" * 500, "supplier_sku": "К" * 200, "brand": "Б" * 200, "quantity": 1, "price": 10, "amount": 10}]}
+    inv = InvoiceService(session, NativeBackend(session), FakeExtractor(payload), settings).ingest(tiny_jpeg())
+    assert len(inv.lines[0].raw_name) == 255 and len(inv.lines[0].supplier_sku) == 64 and len(inv.number) == 64

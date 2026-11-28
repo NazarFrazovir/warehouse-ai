@@ -22,6 +22,10 @@ from ..models import Invoice, InvoiceLine, Product, ProductAlias, Supplier
 EXT = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp", "image/gif": ".gif", "application/pdf": ".pdf"}
 
 
+def _clip(value: str | None, n: int) -> str | None:
+    return value[:n] if value else value
+
+
 class NeedsDecision(Exception):
     """Є рядки без товару — користувач має обрати: товар зі списку, «новий» або «пропустити»."""
 
@@ -101,9 +105,9 @@ class InvoiceService:
 
         inv = Invoice(
             supplier_id=supplier.id if supplier else None,
-            supplier_name=extracted.supplier_name,
-            supplier_edrpou=extracted.supplier_edrpou,
-            number=extracted.number,
+            supplier_name=_clip(extracted.supplier_name, 255),
+            supplier_edrpou=_clip(extracted.supplier_edrpou, 16),
+            number=_clip(extracted.number, 64),
             doc_date=extracted.date,
             total=extracted.total,
             currency=extracted.currency,
@@ -139,12 +143,12 @@ class InvoiceService:
             inv.lines.append(
                 InvoiceLine(
                     position=i + 1,
-                    raw_name=ln.name,
-                    supplier_sku=ln.supplier_sku,
-                    article=ln.article,
-                    brand=ln.brand,
-                    barcode=ln.barcode,
-                    unit=ln.unit,
+                    raw_name=_clip(ln.name, 255),
+                    supplier_sku=_clip(ln.supplier_sku, 64),
+                    article=_clip(ln.article, 64),
+                    brand=_clip(ln.brand, 64),
+                    barcode=_clip(ln.barcode, 32),
+                    unit=_clip(ln.unit, 16),
                     qty=ln.quantity,
                     price=ln.price,
                     amount=ln.amount,

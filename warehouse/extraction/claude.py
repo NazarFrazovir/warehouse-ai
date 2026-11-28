@@ -9,6 +9,8 @@ from __future__ import annotations
 import base64
 from datetime import date
 
+import anthropic
+
 from ..schemas import ExtractedInvoice
 from .base import ExtractionError
 
@@ -68,6 +70,32 @@ TOOL_SCHEMA = {
 }
 
 
+def explain_api_error(exc: Exception, model: str = "") -> str:
+    """Перетворює помилку Anthropic API на пораду, що робити (а не «Internal Server Error»)."""
+    if isinstance(exc, anthropic.APITimeoutError):
+        return "Anthropic API не відповів вчасно — спробуйте ще раз (або надішліть менше/легше фото)"
+    if isinstance(exc, anthropic.APIConnectionError):
+        return "Немає з'єднання з api.anthropic.com — перевірте інтернет, VPN/проксі та фаєрвол"
+    status = getattr(exc, "status_code", None)
+    detail = getattr(exc, "message", None) or str(exc)
+    low = detail.lower()
+    if status == 401:
+        return "Anthropic відхилив ключ API (401). Перевірте ANTHROPIC_API_KEY у файлі .env: без пробілів і лапок, ключ має починатись із sk-ant-"
+    if status == 403:
+        return f"Ключу API заборонено доступ (403): {detail}"
+    if status == 400 and ("credit balance" in low or "billing" in low):
+        return "На балансі Anthropic API закінчились кошти. Поповніть баланс: Console → Plans & Billing"
+    if status == 404:
+        return f"Модель «{model}» недоступна для цього ключа (404). Змініть ANTHROPIC_MODEL у .env"
+    if status == 413:
+        return "Файл завеликий для API — зробіть фото меншого розміру"
+    if status == 429:
+        return "Перевищено ліміт запитів Anthropic API (429) — зачекайте хвилину й повторіть"
+    if status and status >= 500:
+        return f"Сервіс Anthropic тимчасово недоступний ({status}) — повторіть через хвилину"
+    return f"Помилка Anthropic API ({status}): {detail[:300]}"
+
+
 class ClaudeExtractor:
     def __init__(self, api_key: str | None, model: str, client=None):
         if client is None:
@@ -86,19 +114,22 @@ class ClaudeExtractor:
         else:
             block = {"type": "image", "source": {"type": "base64", "media_type": media_type, "data": b64}}
 
-        response = self.client.messages.create(
-            model=self.model,
-            max_tokens=8000,
-            system=SYSTEM_PROMPT,
-            tools=[{"name": TOOL_NAME, "description": "Record the extracted invoice", "input_schema": TOOL_SCHEMA}],
-            tool_choice={"type": "tool", "name": TOOL_NAME},
-            messages=[
-                {
-                    "role": "user",
-                    "content": [block, {"type": "text", "text": "Extract this invoice."}],
-                }
-            ],
-        )
+        try:
+            response = self.client.messages.create(
+                model=self.model,
+                max_tokens=8000,
+                system=SYSTEM_PROMPT,
+                tools=[{"name": TOOL_NAME, "description": "Record the extracted invoice", "input_schema": TOOL_SCHEMA}],
+                tool_choice={"type": "tool", "name": TOOL_NAME},
+                messages=[
+                    {
+                        "role": "user",
+                        "content": [block, {"type": "text", "text": "Extract this invoice."}],
+                    }
+                ],
+            )
+        except anthropic.APIError as exc:
+            raise ExtractionError(explain_api_error(exc, self.model)) from exc
         for part in response.content:
             if getattr(part, "type", None) == "tool_use" and part.name == TOOL_NAME:
                 try:

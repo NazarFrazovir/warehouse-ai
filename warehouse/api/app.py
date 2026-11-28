@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hmac
+import logging
 from collections.abc import Iterator
 from datetime import date, datetime, timedelta
 from importlib import resources
@@ -27,6 +28,7 @@ from ..services import InvoiceService, NeedsDecision
 from .serializers import invoice_to_dict, product_to_dict
 
 MAX_UPLOAD = 25 * 1024 * 1024
+log = logging.getLogger("warehouse")
 
 
 def create_app(settings: Settings | None = None, extractor=None, ranker=None) -> FastAPI:
@@ -40,6 +42,15 @@ def create_app(settings: Settings | None = None, extractor=None, ranker=None) ->
     app.state.session_factory = SessionLocal
     app.state._extractor = extractor
     app.state._ranker = ranker
+
+    @app.exception_handler(Exception)
+    async def unhandled(request: Request, exc: Exception):
+        log.exception("Необроблена помилка: %s %s", request.method, request.url.path)
+        return JSONResponse(
+            status_code=500,
+            content={"detail": f"Внутрішня помилка сервера ({type(exc).__name__}: {str(exc)[:200]}). "
+                               "Повний traceback — у консолі, де запущено сервер."},
+        )
 
     # ------------------------------------------------------------------ залежності
     def get_session() -> Iterator[Session]:
