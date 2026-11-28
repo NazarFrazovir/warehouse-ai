@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 
-from sqlalchemy import JSON, Date, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Date, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint, event
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .db import Base, utcnow
@@ -32,7 +32,9 @@ class Product(Base):
     norm_name: Mapped[str] = mapped_column(String(255), default="")
     unit: Mapped[str] = mapped_column(String(16), default="шт")
     barcode: Mapped[str | None] = mapped_column(String(32), index=True)
-    sku: Mapped[str | None] = mapped_column(String(64))
+    sku: Mapped[str | None] = mapped_column(String(64))                       # артикул / код виробника
+    sku_norm: Mapped[str | None] = mapped_column(String(64), index=True)      # нормалізований (заповнюється автоматично)
+    brand: Mapped[str | None] = mapped_column(String(64))
     category: Mapped[str | None] = mapped_column(String(64))
     external_id: Mapped[str | None] = mapped_column(String(64), unique=True)  # Ref_Key номенклатури в 1С
     min_stock: Mapped[float] = mapped_column(Float, default=0)
@@ -111,6 +113,8 @@ class InvoiceLine(Base):
 
     raw_name: Mapped[str] = mapped_column(String(255))
     supplier_sku: Mapped[str | None] = mapped_column(String(64))
+    article: Mapped[str | None] = mapped_column(String(64))
+    brand: Mapped[str | None] = mapped_column(String(64))
     barcode: Mapped[str | None] = mapped_column(String(32))
     unit: Mapped[str | None] = mapped_column(String(16))
     qty: Mapped[float] = mapped_column(Float)
@@ -132,3 +136,13 @@ class InvoiceLine(Base):
 
     invoice: Mapped[Invoice] = relationship(back_populates="lines")
     product: Mapped[Product | None] = relationship(foreign_keys=[product_id])
+
+
+@event.listens_for(Product, "before_insert")
+@event.listens_for(Product, "before_update")
+def _derive_search_fields(mapper, connection, target: Product) -> None:
+    """norm_name і sku_norm завжди узгоджені з name/brand/sku — не залежить від того, хто створив товар."""
+    from .matching.normalize import compose_name, normalize_code, parse_name
+
+    target.norm_name = parse_name(compose_name(target.name, target.brand)).norm
+    target.sku_norm = normalize_code(target.sku) or None

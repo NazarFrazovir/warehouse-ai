@@ -1,7 +1,7 @@
 """Файловий обмін з 1С — запасний варіант, коли OData недоступний (стара версія, база не опублікована, політика безпеки).
 
 Каталог обміну:
-  in/catalog.csv   (1С → ми)   id;name;unit;barcode;sku
+  in/catalog.csv   (1С → ми)   id;name;unit;barcode;sku[;brand]
   in/stock.csv     (1С → ми)   id;qty
   in/movements.csv (1С → ми)   id;qty;date;kind           (необов'язково; kind: sale|receipt|writeoff)
   out/receipt_<N>.csv (ми → 1С) один файл на накладну, рядок на товар
@@ -51,6 +51,7 @@ class OneCFileBackend(InventoryBackend):
                 unit=(r.get("unit") or "шт").strip(),
                 barcode=(r.get("barcode") or "").strip() or None,
                 sku=(r.get("sku") or "").strip() or None,
+                brand=(r.get("brand") or "").strip() or None,
             )
             for r in self._read("catalog.csv")
         ]

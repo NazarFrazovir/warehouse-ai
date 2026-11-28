@@ -12,7 +12,6 @@ from sqlalchemy.orm import Session
 from .db import init_db, make_engine, make_session_factory
 from .matching import ProductMatcher
 from .matching.matcher import Ranker
-from .matching.normalize import parse_name
 from .models import Product
 
 
@@ -61,12 +60,12 @@ def evaluate_matching(ranker: Ranker | None = None, cases: list[dict] | None = N
     rep = MatchingReport()
     with make_session_factory(engine)() as s:
         for item in load_demo_catalog():
-            s.add(Product(name=item["name"], norm_name=parse_name(item["name"]).norm, unit=item["unit"]))
+            s.add(Product(name=item["name"], unit=item["unit"], sku=item.get("sku"), brand=item.get("brand")))
         s.commit()
         names = {p.id: p.name for p in s.query(Product)}
         matcher = ProductMatcher(s, ranker=ranker)
         for c in cases:
-            r = matcher.match(c["q"])
+            r = matcher.match(c["q"], brand=c.get("brand"), supplier_sku=c.get("code"))
             rep.total += 1
             expect = c["expect"]
             got = names.get(r.product_id)

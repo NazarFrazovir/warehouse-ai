@@ -16,7 +16,7 @@ from ..db import utcnow
 from ..extraction import InvoiceExtractor, prepare_image, validate_invoice
 from ..matching import ProductMatcher
 from ..matching.matcher import Ranker
-from ..matching.normalize import parse_name
+from ..matching.normalize import compose_name, parse_name
 from ..models import Invoice, InvoiceLine, Product, ProductAlias, Supplier
 
 EXT = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp", "image/gif": ".gif", "application/pdf": ".pdf"}
@@ -79,6 +79,9 @@ class InvoiceService:
 
         extracted = self.extractor.extract(prepared, media_type)
         extracted, warnings, line_warnings = validate_invoice(extracted)
+        if getattr(self.extractor, "is_demo", False):
+            warnings.insert(0, "ДЕМО-РЕЖИМ: фото не розпізнавалось — показано вшиту демо-накладну. "
+                               "Для реального розпізнавання задайте EXTRACTOR=claude та ANTHROPIC_API_KEY")
 
         supplier = self._find_supplier(extracted.supplier_edrpou, extracted.supplier_name)
 
@@ -122,6 +125,8 @@ class InvoiceService:
                 supplier_sku=ln.supplier_sku,
                 barcode=ln.barcode,
                 unit=ln.unit,
+                brand=ln.brand,
+                article=ln.article,
             )
             warn = line_warnings.get(i)
             if res.product_id:
@@ -136,6 +141,8 @@ class InvoiceService:
                     position=i + 1,
                     raw_name=ln.name,
                     supplier_sku=ln.supplier_sku,
+                    article=ln.article,
+                    brand=ln.brand,
                     barcode=ln.barcode,
                     unit=ln.unit,
                     qty=ln.quantity,
@@ -257,14 +264,17 @@ class InvoiceService:
         ext_id = None
         if self.backend.catalog_is_external:
             try:
-                ext_id = self.backend.create_product(CatalogItem("", ln.raw_name, ln.unit or "шт", ln.barcode, ln.supplier_sku))
+                ext_id = self.backend.create_product(
+                    CatalogItem("", ln.raw_name, ln.unit or "шт", ln.barcode, ln.article or ln.supplier_sku, brand=ln.brand)
+                )
             except BackendError:
                 ext_id = None
         p = Product(
             name=ln.raw_name.strip(),
-            norm_name=parse_name(ln.raw_name).norm,
             unit=ln.unit or "шт",
             barcode="".join(ch for ch in (ln.barcode or "") if ch.isdigit()) or None,
+            sku=ln.article or ln.supplier_sku,
+            brand=ln.brand,
             external_id=ext_id,
         )
         self.s.add(p)
@@ -277,20 +287,24 @@ class InvoiceService:
             if ln.product_id is None:
                 continue
             product = self.s.get(Product, ln.product_id)
-            norm = parse_name(ln.raw_name).norm
+            norm = parse_name(compose_name(ln.raw_name, ln.brand)).norm
             sup_cond = ProductAlias.supplier_id.is_(None) if inv.supplier_id is None else ProductAlias.supplier_id == inv.supplier_id
             alias = self.s.scalar(select(ProductAlias).where(ProductAlias.alias_norm == norm, sup_cond))
             if alias:
                 alias.product_id = ln.product_id  # виправлення користувача має пріоритет
                 alias.times_confirmed += 1
                 alias.supplier_sku = ln.supplier_sku or alias.supplier_sku
-            elif norm != product.norm_name or ln.supplier_sku:
+            elif norm != product.norm_name or ln.supplier_sku or ln.article:
                 self.s.add(
                     ProductAlias(
                         product_id=ln.product_id, supplier_id=inv.supplier_id, alias_norm=norm,
-                        raw_alias=ln.raw_name, supplier_sku=ln.supplier_sku,
+                        raw_alias=ln.raw_name, supplier_sku=ln.supplier_sku or ln.article,
                     )
                 )
+            if ln.article and not product.sku:
+                product.sku = ln.article       # артикул виробника поповнює каталог
+            if ln.brand and not product.brand:
+                product.brand = ln.brand
             if ln.barcode and not product.barcode:
                 product.barcode = "".join(ch for ch in ln.barcode if ch.isdigit()) or None
         self.s.flush()

@@ -45,7 +45,8 @@ def format_invoice(inv: dict, max_lines: int = 25) -> str:
     for ln in inv["lines"][:max_lines]:
         target = e(ln["product_name"]) if ln["product_name"] else "<i>товар не знайдено</i>"
         pct = f" {round(ln['match_confidence'] * 100)}%" if ln["match_status"] == "suggested" else ""
-        out.append(f"{ICON[ln['match_status']]} {e(ln['raw_name'])}\n    → {target}{pct}\n    {ln['qty']:g} {e(ln['unit'] or '')} × {_money(ln['price'])}")
+        meta = " · ".join(x for x in (ln.get("brand"), ln.get("supplier_sku") or ln.get("article")) if x)
+        out.append(f"{ICON[ln['match_status']]} {e(ln['raw_name'])}" + (f"\n    <i>{e(meta)}</i>" if meta else "") + f"\n    → {target}{pct}\n    {ln['qty']:g} {e(ln['unit'] or '')} × {_money(ln['price'])}")
         if ln["warning"]:
             out.append(f"    ⚠️ {e(ln['warning'])}")
     if len(inv["lines"]) > max_lines:

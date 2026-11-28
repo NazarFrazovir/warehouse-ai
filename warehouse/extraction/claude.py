@@ -15,7 +15,8 @@ from .base import ExtractionError
 TOOL_NAME = "record_invoice"
 
 SYSTEM_PROMPT = """You extract data from photos/scans of supplier invoices (видаткова накладна, \
-товарно-транспортна накладна, рахунок-фактура) used by small shops and cafes in Ukraine. \
+товарно-транспортна накладна, рахунок-фактура) used by shops, workshops, auto-parts stores, building-supply and other small businesses in Ukraine \
+(the goods can be anything: groceries, car parts, tools, clothing, chemicals ...). \
 Documents are in Ukrainian or Russian, may be skewed, crumpled or photographed at an angle.
 
 Rules:
@@ -26,6 +27,12 @@ Rules:
 - `supplier_*` is the party that SELLS/ships the goods (постачальник/продавець), not the buyer (покупець/одержувач).
 - `supplier_edrpou`: the supplier's ЄДРПОУ (8 digits) or ІПН/РНОКПП if that is all that is shown.
 - `unit`: the printed unit (шт, кг, л, уп, ящ ...).
+- Codes and brand: tables often have separate columns such as «Код», «Артикул», «Бренд/Виробник». Put the code of the row
+  into `supplier_sku` (the column named Код / Арт. / Номер) and, if there is a SECOND code column (e.g. both the supplier's code
+  and the manufacturer's article), put the manufacturer's number into `article`. Keep digits, dots and spaces exactly as printed
+  ("3 397 014 615"). Put the brand column into `brand`, and do NOT repeat it inside `name`. Columns like «Група» or
+  «Застосовність» (vehicle model, category) are not part of the product name or code - ignore them unless they are the only
+  description available.
 - date → ISO format YYYY-MM-DD."""
 
 TOOL_SCHEMA = {
@@ -43,7 +50,9 @@ TOOL_SCHEMA = {
                 "type": "object",
                 "properties": {
                     "name": {"type": "string"},
-                    "supplier_sku": {"type": ["string", "null"], "description": "Supplier article/code column"},
+                    "supplier_sku": {"type": ["string", "null"], "description": "Code/article column of the row (Код, Арт.)"},
+                    "article": {"type": ["string", "null"], "description": "Manufacturer article if a second code column exists"},
+                    "brand": {"type": ["string", "null"], "description": "Brand/manufacturer column (Бренд, Виробник)"},
                     "barcode": {"type": ["string", "null"]},
                     "unit": {"type": ["string", "null"]},
                     "quantity": {"type": "number"},
@@ -101,6 +110,8 @@ class ClaudeExtractor:
 
 class MockExtractor:
     """Демо без API-ключа: завжди повертає одну й ту саму накладну (різні назви, як у житті)."""
+
+    is_demo = True
 
     def extract(self, data: bytes, media_type: str) -> ExtractedInvoice:
         return ExtractedInvoice.model_validate(

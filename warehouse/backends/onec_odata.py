@@ -143,6 +143,7 @@ class OneCODataBackend(InventoryBackend):
                     unit=units.get(unit_ref, "шт"),
                     barcode=(r.get(c["barcode"]) or None) if c.get("barcode") else None,
                     sku=(r.get(c["sku"]) or None) if c.get("sku") else None,
+                    brand=(r.get(c["brand"]) or None) if c.get("brand") else None,
                 )
             )
         return items

@@ -4,7 +4,6 @@ import pytest
 
 from warehouse.config import Settings
 from warehouse.db import init_db, make_engine, make_session_factory
-from warehouse.matching.normalize import parse_name
 from warehouse.models import Product
 from warehouse.schemas import ExtractedInvoice
 
@@ -28,7 +27,7 @@ def session():
 def add_products(session, *names, **kw) -> list[Product]:
     out = []
     for n in names:
-        p = Product(name=n, norm_name=parse_name(n).norm, **kw)
+        p = Product(name=n, **kw)
         session.add(p)
         out.append(p)
     session.commit()

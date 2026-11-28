@@ -1,11 +1,13 @@
-"""Зіставлення рядка накладної з каталогом.
+"""Зіставлення рядка накладної з каталогом. Не залежить від типу товару (продукти, запчастини, інструмент, одяг…).
 
 Рівні (від найдешевшого/найточнішого):
   1. штрихкод
-  2. артикул постачальника (в межах постачальника)
-  3. аліас — назва, яку вже підтверджували раніше (самонавчання)
-  4. точний збіг нормалізованої назви
-  5. нечіткий пошук: токени (з префіксами для скорочень) + атрибути (%, об'єм, вага) [+ LLM-арбітраж]
+  2. код постачальника → товар (самонавчання, в межах постачальника)
+  3. аліас — назва, яку вже підтверджували
+  4. артикул каталогу = код/артикул з накладної (з урахуванням бренду: один номер у різних виробників — різні товари)
+  5. точний збіг нормалізованої назви
+  6. артикул каталогу, знайдений усередині назви («… W 712/95 …»)
+  7. нечіткий пошук: токени (з префіксами для скорочень) + атрибути (%, об'єм, вага) + бренд [+ LLM-арбітр]
 """
 
 from __future__ import annotations
@@ -18,7 +20,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..models import Product, ProductAlias
-from .normalize import Parsed, parse_name
+from .normalize import Parsed, compose_name, is_code_like, normalize_code, parse_name
 
 
 @dataclass
@@ -46,6 +48,8 @@ class _Indexed:
     id: int
     name: str
     parsed: Parsed
+    brand_tokens: list[str]
+    code: str            # нормалізований артикул ("" якщо немає)
 
 
 def token_sim(a: str, b: str) -> float:
@@ -72,6 +76,15 @@ def _token_score(q: list[str], c: list[str]) -> float:
 
 def _rel_diff(a: float, b: float) -> float:
     return abs(a - b) / max(a, b)
+
+
+def _brand_tokens(brand: str | None) -> list[str]:
+    return parse_name(brand).tokens if brand and brand.strip() else []
+
+
+def _brands_match(a: list[str], b: list[str]) -> bool:
+    """Усі слова бренду з однієї сторони знайдено в іншій (BOSCH = Bosch = Бош)."""
+    return bool(a) and bool(b) and all(any(token_sim(x, y) >= 0.8 for y in b) for x in a)
 
 
 def _attribute_factor(q: Parsed, c: Parsed) -> tuple[float, float]:
@@ -130,17 +143,25 @@ class ProductMatcher:
         self.ranker = ranker
 
         products = session.scalars(select(Product).where(Product.active.is_(True))).all()
-        self.items = {p.id: _Indexed(p.id, p.name, parse_name(p.name)) for p in products}
+        self.items = {
+            p.id: _Indexed(p.id, p.name, parse_name(compose_name(p.name, p.brand)), _brand_tokens(p.brand), normalize_code(p.sku))
+            for p in products
+        }
         self.by_barcode = {p.barcode: p.id for p in products if p.barcode}
 
         by_norm: dict[str, set[int]] = {}
         prefix_index: dict[str, set[int]] = {}
+        self.by_code: dict[str, list[int]] = {}
         for it in self.items.values():
             by_norm.setdefault(it.parsed.norm, set()).add(it.id)
             for t in it.parsed.tokens:
                 prefix_index.setdefault(t[:3], set()).add(it.id)
+            if is_code_like(it.code):
+                self.by_code.setdefault(it.code, []).append(it.id)
         self.by_norm = {k: next(iter(v)) for k, v in by_norm.items() if len(v) == 1}
         self.prefix_index = prefix_index
+        # для пошуку артикула всередині назви: довгі коди першими (щоб «W71295» не перебився коротшим)
+        self._codes_for_text = sorted((c for c in self.by_code if len(c) >= 5), key=len, reverse=True)
         self._ids = list(self.items)
         self._norms = [self.items[i].parsed.norm for i in self._ids]
 
@@ -152,8 +173,8 @@ class ProductMatcher:
                 continue
             self.alias_sup[(a.supplier_id, a.alias_norm)] = a.product_id
             glob.setdefault(a.alias_norm, set()).add(a.product_id)
-            if a.supplier_sku:
-                self.alias_sku[(a.supplier_id, a.supplier_sku)] = a.product_id
+            if a.supplier_sku and (code := normalize_code(a.supplier_sku)):
+                self.alias_sku[(a.supplier_id, code)] = a.product_id
         self.alias_global = {k: next(iter(v)) for k, v in glob.items() if len(v) == 1}
 
     # ------------------------------------------------------------------
@@ -165,24 +186,69 @@ class ProductMatcher:
         supplier_sku: str | None = None,
         barcode: str | None = None,
         unit: str | None = None,
+        brand: str | None = None,
+        article: str | None = None,
     ) -> MatchResult:
-        q = parse_name(name)
+        q = parse_name(compose_name(name, brand))
+        q_brand = _brand_tokens(brand)
+        codes = [c for c in (normalize_code(article), normalize_code(supplier_sku)) if c]
 
         if barcode and (bc := "".join(ch for ch in barcode if ch.isdigit())) in self.by_barcode:
             return self._exact(self.by_barcode[bc], 1.0, "barcode")
-        if supplier_sku and (pid := self.alias_sku.get((supplier_id, supplier_sku.strip()))):
-            return self._exact(pid, 0.99, "supplier_sku")
+        for code in codes:
+            if pid := self.alias_sku.get((supplier_id, code)):
+                return self._exact(pid, 0.99, "supplier_sku")
         if (pid := self.alias_sup.get((supplier_id, q.norm))) or (pid := self.alias_global.get(q.norm)):
             return self._exact(pid, 0.97, "alias")
+
+        for code in codes:
+            if is_code_like(code) and code in self.by_code:
+                if res := self._code_result(self.by_code[code], q, q_brand, "sku", 0.98):
+                    return res
         if (pid := self.by_norm.get(q.norm)) is not None:
             return self._exact(pid, 0.97, "exact_name")
 
-        return self._fuzzy(q, name, unit)
+        in_name = normalize_code(name)
+        for code in self._codes_for_text:
+            if code in in_name:
+                if res := self._code_result(self.by_code[code], q, q_brand, "sku_in_name", 0.95):
+                    return res
+
+        return self._fuzzy(q, q_brand, compose_name(name, brand), unit)
 
     # ------------------------------------------------------------------
     def _exact(self, pid: int, conf: float, method: str) -> MatchResult:
         it = self.items[pid]
         return MatchResult(pid, conf, method, "auto", [{"product_id": pid, "name": it.name, "score": conf}])
+
+    def _code_result(self, ids: list[int], q: Parsed, q_brand: list[str], method: str, base: float) -> MatchResult | None:
+        """Збіг за артикулом. Один і той самий номер у різних виробників — різні товари, тож бренд вирішує.
+
+        None = збіг артикула не підтверджується брендом → це може бути інший товар, довіряти не можна.
+        """
+        if q_brand:
+            same = [i for i in ids if _brands_match(q_brand, self.items[i].brand_tokens)]
+            unknown = [i for i in ids if not self.items[i].brand_tokens]
+            pool = same or unknown          # бренд відомий і збігся, або в каталозі бренду немає (не суперечить)
+            if not pool:
+                return None                 # у каталозі цей номер лише в ІНШИХ брендів
+        else:
+            pool = ids
+
+        def sim(i: int) -> float:
+            return _token_score(q.tokens, self.items[i].parsed.tokens)
+
+        cands = sorted(pool, key=sim, reverse=True)
+        candidates = [{"product_id": i, "name": self.items[i].name, "score": round(max(sim(i), 0.0), 3)} for i in cands[:5]]
+        if len(pool) > 1:  # один номер, кілька товарів, бренд не допоміг — питаємо людину
+            return self._decide(cands[0], 0.70, candidates, method)
+
+        pid = pool[0]
+        brand_confirmed = bool(q_brand) and pid in (same if q_brand else [])
+        # номер збігся, але назви зовсім різні й бренд не підтверджено → «підказка», а не «авто»
+        conf = base if (brand_confirmed or sim(pid) >= 0.25) else 0.80
+        candidates[0]["score"] = conf
+        return self._decide(pid, conf, candidates, method)
 
     def _candidate_ids(self, q: Parsed) -> set[int]:
         ids: set[int] = set()
@@ -193,14 +259,16 @@ class ProductMatcher:
                 ids.add(self._ids[idx])
         return ids
 
-    def _fuzzy(self, q: Parsed, raw: str, unit: str | None) -> MatchResult:
+    def _fuzzy(self, q: Parsed, q_brand: list[str], raw: str, unit: str | None) -> MatchResult:
         scored: list[tuple[float, int]] = []
         for pid in self._candidate_ids(q):
-            c = self.items[pid].parsed
-            base = _token_score(q.tokens, c.tokens)
+            c = self.items[pid]
+            base = _token_score(q.tokens, c.parsed.tokens)
             if base == 0:
                 continue
-            factor, bonus = _attribute_factor(q, c)
+            factor, bonus = _attribute_factor(q, c.parsed)
+            if q_brand and c.brand_tokens and not _brands_match(q_brand, c.brand_tokens):
+                factor *= 0.35  # інший виробник — інший товар
             scored.append((min(1.0, base * factor + bonus), pid))
         scored.sort(reverse=True)
 
@@ -238,8 +306,7 @@ class ProductMatcher:
         if choice.product_id in {c["product_id"] for c in candidates}:
             # LLM не може сам «автозатвердити» — максимум «підказка» або «авто» за високої впевненості
             conf = min(choice.confidence, 0.95)
-            res = self._decide(choice.product_id, conf, candidates, "llm")
-            return res
+            return self._decide(choice.product_id, conf, candidates, "llm")
         if choice.product_id is None and choice.confidence >= 0.7:
             return MatchResult(None, 0.0, "llm", "unmatched", candidates)  # LLM: такого товару в каталозі немає
         return fallback

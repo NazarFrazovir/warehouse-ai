@@ -5,7 +5,7 @@ from ..models import Invoice, InvoiceLine, Product
 
 def product_to_dict(p: Product) -> dict:
     return {
-        "id": p.id, "name": p.name, "unit": p.unit, "barcode": p.barcode, "sku": p.sku,
+        "id": p.id, "name": p.name, "unit": p.unit, "barcode": p.barcode, "sku": p.sku, "brand": p.brand,
         "category": p.category, "min_stock": p.min_stock, "lead_time_days": p.lead_time_days,
         "external_id": p.external_id,
     }
@@ -14,6 +14,7 @@ def product_to_dict(p: Product) -> dict:
 def line_to_dict(ln: InvoiceLine) -> dict:
     return {
         "id": ln.id, "position": ln.position, "raw_name": ln.raw_name, "supplier_sku": ln.supplier_sku,
+        "article": ln.article, "brand": ln.brand,
         "barcode": ln.barcode, "unit": ln.unit, "qty": ln.qty, "price": ln.price, "amount": ln.amount,
         "vat_rate": ln.vat_rate,
         "match_status": ln.match_status, "match_confidence": ln.match_confidence, "match_method": ln.match_method,

@@ -19,7 +19,7 @@ from ..extraction import ImageError
 from ..extraction.base import ExtractionError
 from ..extraction.claude import build_extractor
 from ..forecast import compute_reorder
-from ..matching.normalize import parse_name
+from ..matching.normalize import is_code_like, normalize_code, parse_name
 from ..matching.ranker import ClaudeRanker
 from ..models import ADJUSTMENT, SALE, WRITEOFF, Invoice, Product, StockMovement
 from ..schemas import ConfirmIn, MovementIn, ProductIn
@@ -161,15 +161,20 @@ def create_app(settings: Settings | None = None, extractor=None, ranker=None) ->
     @app.get("/api/products", dependencies=auth)
     def list_products(q: str = "", limit: int = Query(30, le=200), session: Session = Depends(get_session)):
         stmt = select(Product).where(Product.active.is_(True)).order_by(Product.name).limit(limit)
-        for token in parse_name(q).tokens:
-            stmt = stmt.where(Product.norm_name.contains(token))
+        code = normalize_code(q)
+        tokens = parse_name(q).tokens
+        if is_code_like(code) and not tokens:       # введено лише артикул
+            stmt = stmt.where(Product.sku_norm.contains(code))
+        else:
+            for token in tokens:
+                stmt = stmt.where(Product.norm_name.contains(token))
         return [product_to_dict(p) for p in session.scalars(stmt)]
 
     @app.post("/api/products", dependencies=auth, status_code=201)
     def create_product(body: ProductIn, session: Session = Depends(get_session), backend: InventoryBackend = Depends(get_backend)):
         if backend.catalog_is_external:
             raise HTTPException(400, "Каталог ведеться в 1С — створіть товар там і виконайте синхронізацію")
-        p = Product(**body.model_dump(), norm_name=parse_name(body.name).norm)
+        p = Product(**body.model_dump())
         session.add(p)
         session.commit()
         return product_to_dict(p)

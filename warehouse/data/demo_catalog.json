@@ -1,51 +1,400 @@
 [
-  {"name": "Молоко Галичина 2,5% 0,9л", "unit": "шт", "avg_daily": 18, "days_of_stock": 1.5},
-  {"name": "Молоко Галичина 3,2% 0,9л", "unit": "шт", "avg_daily": 10, "days_of_stock": 6},
-  {"name": "Молоко Галичина 1% 0,9л", "unit": "шт", "avg_daily": 5, "days_of_stock": 9},
-  {"name": "Молоко Яготинське 2,6% 0,9л", "unit": "шт", "avg_daily": 8, "days_of_stock": 11},
-  {"name": "Кефір Галичина 2,5% 0,9л", "unit": "шт", "avg_daily": 6, "days_of_stock": 4},
-  {"name": "Кефір Яготинський 1% 0,5л", "unit": "шт", "avg_daily": 4, "days_of_stock": 12},
-  {"name": "Сметана Галичина 15% 350г", "unit": "шт", "avg_daily": 7, "days_of_stock": 2.5},
-  {"name": "Сметана Яготинська 20% 350г", "unit": "шт", "avg_daily": 5, "days_of_stock": 8},
-  {"name": "Йогурт питний Яготинський Полуниця 290г", "unit": "шт", "avg_daily": 6, "days_of_stock": 7},
-  {"name": "Йогурт питний Яготинський Персик 290г", "unit": "шт", "avg_daily": 4, "days_of_stock": 10},
-  {"name": "Йогурт Галичина Ванільний 125г", "unit": "шт", "avg_daily": 9, "days_of_stock": 5},
-  {"name": "Сир кисломолочний Галичина 9% 360г", "unit": "шт", "avg_daily": 5, "days_of_stock": 3},
-  {"name": "Сир кисломолочний Яготинський 5% 360г", "unit": "шт", "avg_daily": 3, "days_of_stock": 14},
-  {"name": "Масло вершкове Селянське 72,5% 180г", "unit": "шт", "avg_daily": 6, "days_of_stock": 9},
-  {"name": "Масло вершкове Галичина 82,5% 200г", "unit": "шт", "avg_daily": 4, "days_of_stock": 15},
-  {"name": "Сир Гауда Premium 45%", "unit": "кг", "avg_daily": 3, "days_of_stock": 6},
-  {"name": "Сир Моцарела Bonfesta 125г", "unit": "шт", "avg_daily": 4, "days_of_stock": 7},
-  {"name": "Ковбаса Лікарська Глобино 500г", "unit": "шт", "avg_daily": 5, "days_of_stock": 5},
-  {"name": "Сосиски Молочні М'ясна Гільдія 450г", "unit": "шт", "avg_daily": 6, "days_of_stock": 4},
-  {"name": "Ковбаса Сервелат Салямі Глобино 400г", "unit": "шт", "avg_daily": 3, "days_of_stock": 10},
-  {"name": "Хліб Український 700г", "unit": "шт", "avg_daily": 20, "days_of_stock": 0},
-  {"name": "Батон Нарізний Київхліб 400г", "unit": "шт", "avg_daily": 15, "days_of_stock": 2},
-  {"name": "Макарони Чумак Спагеті 400г", "unit": "шт", "avg_daily": 4, "days_of_stock": 20},
-  {"name": "Макарони Чумак Пір'я 400г", "unit": "шт", "avg_daily": 3, "days_of_stock": 25},
-  {"name": "Крупа гречана Хуторок 1кг", "unit": "шт", "avg_daily": 5, "days_of_stock": 18},
-  {"name": "Рис круглозернистий Хуторок 1кг", "unit": "шт", "avg_daily": 3, "days_of_stock": 40},
-  {"name": "Цукор білий Заречье 1кг", "unit": "шт", "avg_daily": 8, "days_of_stock": 12},
-  {"name": "Борошно пшеничне Хуторок 2кг", "unit": "шт", "avg_daily": 2, "days_of_stock": 60},
-  {"name": "Олія соняшникова Олейна 0,85л", "unit": "шт", "avg_daily": 5, "days_of_stock": 14},
-  {"name": "Олія соняшникова Олейна 1л", "unit": "шт", "avg_daily": 4, "days_of_stock": 3},
-  {"name": "Вода мінеральна Моршинська негазована 0,5л", "unit": "шт", "avg_daily": 24, "days_of_stock": 6},
-  {"name": "Вода мінеральна Моршинська негазована 1,5л", "unit": "шт", "avg_daily": 12, "days_of_stock": 8},
-  {"name": "Вода мінеральна Моршинська слабогазована 1,5л", "unit": "шт", "avg_daily": 6, "days_of_stock": 9},
-  {"name": "Сік Sandora Яблуко 0,95л", "unit": "шт", "avg_daily": 7, "days_of_stock": 11},
-  {"name": "Сік Sandora Апельсин 0,95л", "unit": "шт", "avg_daily": 8, "days_of_stock": 2},
-  {"name": "Кава розчинна Nescafe Gold 190г", "unit": "шт", "avg_daily": 3, "days_of_stock": 22},
-  {"name": "Кава мелена Lavazza Qualita Rossa 250г", "unit": "шт", "avg_daily": 2, "days_of_stock": 30},
-  {"name": "Чай чорний Lipton Yellow Label 25 пак", "unit": "шт", "avg_daily": 4, "days_of_stock": 13},
-  {"name": "Чай зелений Lipton Green 25 пак", "unit": "шт", "avg_daily": 3, "days_of_stock": 17},
-  {"name": "Печиво Марія Roshen 400г", "unit": "шт", "avg_daily": 4, "days_of_stock": 19},
-  {"name": "Цукерки Roshen Асорті 200г", "unit": "шт", "avg_daily": 2, "days_of_stock": 90},
-  {"name": "Шоколад Milka Молочний 90г", "unit": "шт", "avg_daily": 9, "days_of_stock": 7},
-  {"name": "Шоколад Milka Горіховий 90г", "unit": "шт", "avg_daily": 5, "days_of_stock": 8},
-  {"name": "Яйця курячі С1 10шт", "unit": "шт", "avg_daily": 14, "days_of_stock": 1},
-  {"name": "Папір туалетний Zewa 4шт", "unit": "шт", "avg_daily": 4, "days_of_stock": 16},
-  {"name": "Мило рідке Palmolive 300мл", "unit": "шт", "avg_daily": 1, "days_of_stock": 120},
-  {"name": "Пиво Львівське світле 0,5л", "unit": "шт", "avg_daily": 20, "days_of_stock": 5},
-  {"name": "Пиво Чернігівське Світле 0,5л", "unit": "шт", "avg_daily": 12, "days_of_stock": 6},
-  {"name": "Горілка Хортиця Класична 0,5л", "unit": "шт", "avg_daily": 3, "days_of_stock": 21}
+ {
+  "name": "Молоко Галичина 2,5% 0,9л",
+  "unit": "шт",
+  "avg_daily": 18,
+  "days_of_stock": 1.5
+ },
+ {
+  "name": "Молоко Галичина 3,2% 0,9л",
+  "unit": "шт",
+  "avg_daily": 10,
+  "days_of_stock": 6
+ },
+ {
+  "name": "Молоко Галичина 1% 0,9л",
+  "unit": "шт",
+  "avg_daily": 5,
+  "days_of_stock": 9
+ },
+ {
+  "name": "Молоко Яготинське 2,6% 0,9л",
+  "unit": "шт",
+  "avg_daily": 8,
+  "days_of_stock": 11
+ },
+ {
+  "name": "Кефір Галичина 2,5% 0,9л",
+  "unit": "шт",
+  "avg_daily": 6,
+  "days_of_stock": 4
+ },
+ {
+  "name": "Кефір Яготинський 1% 0,5л",
+  "unit": "шт",
+  "avg_daily": 4,
+  "days_of_stock": 12
+ },
+ {
+  "name": "Сметана Галичина 15% 350г",
+  "unit": "шт",
+  "avg_daily": 7,
+  "days_of_stock": 2.5
+ },
+ {
+  "name": "Сметана Яготинська 20% 350г",
+  "unit": "шт",
+  "avg_daily": 5,
+  "days_of_stock": 8
+ },
+ {
+  "name": "Йогурт питний Яготинський Полуниця 290г",
+  "unit": "шт",
+  "avg_daily": 6,
+  "days_of_stock": 7
+ },
+ {
+  "name": "Йогурт питний Яготинський Персик 290г",
+  "unit": "шт",
+  "avg_daily": 4,
+  "days_of_stock": 10
+ },
+ {
+  "name": "Йогурт Галичина Ванільний 125г",
+  "unit": "шт",
+  "avg_daily": 9,
+  "days_of_stock": 5
+ },
+ {
+  "name": "Сир кисломолочний Галичина 9% 360г",
+  "unit": "шт",
+  "avg_daily": 5,
+  "days_of_stock": 3
+ },
+ {
+  "name": "Сир кисломолочний Яготинський 5% 360г",
+  "unit": "шт",
+  "avg_daily": 3,
+  "days_of_stock": 14
+ },
+ {
+  "name": "Масло вершкове Селянське 72,5% 180г",
+  "unit": "шт",
+  "avg_daily": 6,
+  "days_of_stock": 9
+ },
+ {
+  "name": "Масло вершкове Галичина 82,5% 200г",
+  "unit": "шт",
+  "avg_daily": 4,
+  "days_of_stock": 15
+ },
+ {
+  "name": "Сир Гауда Premium 45%",
+  "unit": "кг",
+  "avg_daily": 3,
+  "days_of_stock": 6
+ },
+ {
+  "name": "Сир Моцарела Bonfesta 125г",
+  "unit": "шт",
+  "avg_daily": 4,
+  "days_of_stock": 7
+ },
+ {
+  "name": "Ковбаса Лікарська Глобино 500г",
+  "unit": "шт",
+  "avg_daily": 5,
+  "days_of_stock": 5
+ },
+ {
+  "name": "Сосиски Молочні М'ясна Гільдія 450г",
+  "unit": "шт",
+  "avg_daily": 6,
+  "days_of_stock": 4
+ },
+ {
+  "name": "Ковбаса Сервелат Салямі Глобино 400г",
+  "unit": "шт",
+  "avg_daily": 3,
+  "days_of_stock": 10
+ },
+ {
+  "name": "Хліб Український 700г",
+  "unit": "шт",
+  "avg_daily": 20,
+  "days_of_stock": 0
+ },
+ {
+  "name": "Батон Нарізний Київхліб 400г",
+  "unit": "шт",
+  "avg_daily": 15,
+  "days_of_stock": 2
+ },
+ {
+  "name": "Макарони Чумак Спагеті 400г",
+  "unit": "шт",
+  "avg_daily": 4,
+  "days_of_stock": 20
+ },
+ {
+  "name": "Макарони Чумак Пір'я 400г",
+  "unit": "шт",
+  "avg_daily": 3,
+  "days_of_stock": 25
+ },
+ {
+  "name": "Крупа гречана Хуторок 1кг",
+  "unit": "шт",
+  "avg_daily": 5,
+  "days_of_stock": 18
+ },
+ {
+  "name": "Рис круглозернистий Хуторок 1кг",
+  "unit": "шт",
+  "avg_daily": 3,
+  "days_of_stock": 40
+ },
+ {
+  "name": "Цукор білий Заречье 1кг",
+  "unit": "шт",
+  "avg_daily": 8,
+  "days_of_stock": 12
+ },
+ {
+  "name": "Борошно пшеничне Хуторок 2кг",
+  "unit": "шт",
+  "avg_daily": 2,
+  "days_of_stock": 60
+ },
+ {
+  "name": "Олія соняшникова Олейна 0,85л",
+  "unit": "шт",
+  "avg_daily": 5,
+  "days_of_stock": 14
+ },
+ {
+  "name": "Олія соняшникова Олейна 1л",
+  "unit": "шт",
+  "avg_daily": 4,
+  "days_of_stock": 3
+ },
+ {
+  "name": "Вода мінеральна Моршинська негазована 0,5л",
+  "unit": "шт",
+  "avg_daily": 24,
+  "days_of_stock": 6
+ },
+ {
+  "name": "Вода мінеральна Моршинська негазована 1,5л",
+  "unit": "шт",
+  "avg_daily": 12,
+  "days_of_stock": 8
+ },
+ {
+  "name": "Вода мінеральна Моршинська слабогазована 1,5л",
+  "unit": "шт",
+  "avg_daily": 6,
+  "days_of_stock": 9
+ },
+ {
+  "name": "Сік Sandora Яблуко 0,95л",
+  "unit": "шт",
+  "avg_daily": 7,
+  "days_of_stock": 11
+ },
+ {
+  "name": "Сік Sandora Апельсин 0,95л",
+  "unit": "шт",
+  "avg_daily": 8,
+  "days_of_stock": 2
+ },
+ {
+  "name": "Кава розчинна Nescafe Gold 190г",
+  "unit": "шт",
+  "avg_daily": 3,
+  "days_of_stock": 22
+ },
+ {
+  "name": "Кава мелена Lavazza Qualita Rossa 250г",
+  "unit": "шт",
+  "avg_daily": 2,
+  "days_of_stock": 30
+ },
+ {
+  "name": "Чай чорний Lipton Yellow Label 25 пак",
+  "unit": "шт",
+  "avg_daily": 4,
+  "days_of_stock": 13
+ },
+ {
+  "name": "Чай зелений Lipton Green 25 пак",
+  "unit": "шт",
+  "avg_daily": 3,
+  "days_of_stock": 17
+ },
+ {
+  "name": "Печиво Марія Roshen 400г",
+  "unit": "шт",
+  "avg_daily": 4,
+  "days_of_stock": 19
+ },
+ {
+  "name": "Цукерки Roshen Асорті 200г",
+  "unit": "шт",
+  "avg_daily": 2,
+  "days_of_stock": 90
+ },
+ {
+  "name": "Шоколад Milka Молочний 90г",
+  "unit": "шт",
+  "avg_daily": 9,
+  "days_of_stock": 7
+ },
+ {
+  "name": "Шоколад Milka Горіховий 90г",
+  "unit": "шт",
+  "avg_daily": 5,
+  "days_of_stock": 8
+ },
+ {
+  "name": "Яйця курячі С1 10шт",
+  "unit": "шт",
+  "avg_daily": 14,
+  "days_of_stock": 1
+ },
+ {
+  "name": "Папір туалетний Zewa 4шт",
+  "unit": "шт",
+  "avg_daily": 4,
+  "days_of_stock": 16
+ },
+ {
+  "name": "Мило рідке Palmolive 300мл",
+  "unit": "шт",
+  "avg_daily": 1,
+  "days_of_stock": 120
+ },
+ {
+  "name": "Пиво Львівське світле 0,5л",
+  "unit": "шт",
+  "avg_daily": 20,
+  "days_of_stock": 5
+ },
+ {
+  "name": "Пиво Чернігівське Світле 0,5л",
+  "unit": "шт",
+  "avg_daily": 12,
+  "days_of_stock": 6
+ },
+ {
+  "name": "Горілка Хортиця Класична 0,5л",
+  "unit": "шт",
+  "avg_daily": 3,
+  "days_of_stock": 21
+ },
+ {
+  "name": "Щітки склоочисника комплект Aerotwin",
+  "brand": "Bosch",
+  "sku": "3 397 014 615",
+  "unit": "шт",
+  "avg_daily": 1,
+  "days_of_stock": 20
+ },
+ {
+  "name": "Прокладка випускного колектора VAG 2.0 TDI",
+  "brand": "Elring",
+  "sku": "703.851",
+  "unit": "шт",
+  "avg_daily": 1,
+  "days_of_stock": 30
+ },
+ {
+  "name": "Амортизатор задньої підвіски масляний Mercedes Sprinter 901-905",
+  "brand": "Sachs",
+  "sku": "101 497",
+  "unit": "шт",
+  "avg_daily": 1,
+  "days_of_stock": 25
+ },
+ {
+  "name": "Амортизатор задній VW Crafter 06-16 газовий",
+  "brand": "Monroe",
+  "sku": "101497",
+  "unit": "шт",
+  "avg_daily": 1,
+  "days_of_stock": 40
+ },
+ {
+  "name": "Фільтр масляний VW Audi Skoda 1.9 2.0 TDI",
+  "brand": "Mann",
+  "sku": "W 712/95",
+  "unit": "шт",
+  "avg_daily": 3,
+  "days_of_stock": 10
+ },
+ {
+  "name": "Колодки гальмівні передні",
+  "brand": "Brembo",
+  "sku": "P 85 114",
+  "unit": "шт",
+  "avg_daily": 2,
+  "days_of_stock": 15
+ },
+ {
+  "name": "Свічка запалювання",
+  "brand": "NGK",
+  "sku": "BKR6E",
+  "unit": "шт",
+  "avg_daily": 6,
+  "days_of_stock": 12
+ },
+ {
+  "name": "Масло моторне 5W-30 4л",
+  "brand": "Castrol",
+  "sku": "15B9F7",
+  "unit": "шт",
+  "avg_daily": 3,
+  "days_of_stock": 9
+ },
+ {
+  "name": "Акумулятор 60Ah 540A",
+  "brand": "Varta",
+  "sku": "560 408 054",
+  "unit": "шт",
+  "avg_daily": 1,
+  "days_of_stock": 18
+ },
+ {
+  "name": "Шуруповерт акумуляторний 18V GSR 18V-21",
+  "brand": "Bosch",
+  "sku": "06019H1100",
+  "unit": "шт",
+  "avg_daily": 0.3,
+  "days_of_stock": 60
+ },
+ {
+  "name": "Диск відрізний по металу 125x1.0 мм",
+  "brand": "Bosch",
+  "sku": "2608603169",
+  "unit": "шт",
+  "avg_daily": 5,
+  "days_of_stock": 14
+ },
+ {
+  "name": "Футболка чоловіча бавовна біла розмір L",
+  "brand": "Gildan",
+  "sku": "GD-5000-WL",
+  "unit": "шт",
+  "avg_daily": 2,
+  "days_of_stock": 25
+ },
+ {
+  "name": "Фарба інтер'єрна біла матова 10л",
+  "brand": "Ceresit",
+  "sku": "CT-54-10",
+  "unit": "шт",
+  "avg_daily": 1,
+  "days_of_stock": 35
+ }
 ]

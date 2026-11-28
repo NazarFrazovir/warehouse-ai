@@ -36,9 +36,11 @@
   .warn { color:var(--warn); font-size:13px; margin-top:4px; }
   .mute { color:var(--mute); font-size:13px; }
   select, input[type=text] { font:inherit; padding:7px 8px; border:1px solid var(--line); border-radius:8px; max-width:100%; }
-  select { min-width:260px; }
+  select { min-width:200px; width:100%; }
+  td { overflow-wrap:anywhere; }
+  td:nth-child(2) { max-width:300px; } td:nth-child(3) { min-width:220px; }
   .split { display:grid; grid-template-columns:minmax(220px,340px) 1fr; gap:16px; }
-  @media (max-width:860px){ .split{grid-template-columns:1fr;} select{min-width:0;width:100%;} }
+  @media (max-width:860px){ .split{grid-template-columns:1fr;} select{min-width:0;} td:nth-child(2){max-width:none;} }
   .split img { width:100%; border-radius:8px; border:1px solid var(--line); }
   .list-item { display:flex; gap:12px; align-items:center; padding:10px 4px; border-bottom:1px solid var(--line); cursor:pointer; }
   .list-item:hover { background:#fafbfd; }
@@ -61,6 +63,9 @@
     <button data-tab="impact">Ефект</button>
   </nav>
 </header>
+<div id="demo-banner" hidden style="background:#b3261e;color:#fff;padding:10px 20px;text-align:center;font-weight:600">
+  ⚠️ ДЕМО-РЕЖИМ: фото НЕ розпізнаються — завжди показується одна вшита накладна. Для справжнього розпізнавання: EXTRACTOR=claude + ANTHROPIC_API_KEY у файлі .env
+</div>
 <main>
   <section id="tab-invoices">
     <div class="card" id="upload">
@@ -200,7 +205,9 @@ function renderReview() {
       <table><thead><tr><th>#</th><th>Як у накладній</th><th>Товар у каталозі</th><th class="num">К-сть</th><th class="num">Ціна</th><th class="num">Сума</th></tr></thead>
       <tbody>${inv.lines.map(l => `
         <tr data-line="${l.id}"><td>${l.position}</td>
-          <td>${esc(l.raw_name)}<div>${chip(l.match_status)} <span class="mute">${Math.round(l.match_confidence*100)}%${l.match_method ? " · " + esc(l.match_method) : ""}</span></div>
+          <td>${esc(l.raw_name)}
+              ${(l.brand || l.supplier_sku || l.article) ? `<div class="mute">${l.brand ? "бренд: " + esc(l.brand) : ""}${l.brand && (l.supplier_sku || l.article) ? " · " : ""}${(l.supplier_sku || l.article) ? "код: " + esc([l.supplier_sku, l.article].filter(Boolean).join(" / ")) : ""}</div>` : ""}
+              <div>${chip(l.match_status)} <span class="mute">${Math.round(l.match_confidence*100)}%${l.match_method ? " · " + esc(l.match_method) : ""}</span></div>
               ${l.warning ? `<div class="warn">⚠️ ${esc(l.warning)}</div>` : ""}</td>
           <td>${done ? esc(l.product_name || (l.resolution === "skipped" ? "пропущено" : "—")) :
                `<select class="pick">${optionsFor(l)}</select><div><input type="text" class="find" placeholder="🔍 знайти інший товар"></div>`}</td>
@@ -283,7 +290,7 @@ async function loadImpact() {
 
 (async () => {
   try { const i = await api("/api/info"); $("#backend").textContent = ({native:"власний облік", onec_odata:"1С · OData", onec_file:"1С · файли"})[i.backend] || i.backend;
-        if (i.extractor === "mock") $("#backend").textContent += " · ДЕМО-розпізнавання"; } catch {}
+        if (i.extractor === "mock") { $("#backend").textContent += " · ДЕМО-розпізнавання"; $("#demo-banner").hidden = false; } } catch {}
   loadInvoices().catch(e => toast(e.message));
 })();
 </script>

@@ -23,7 +23,7 @@ class NativeBackend(InventoryBackend):
 
     def list_products(self) -> list[CatalogItem]:
         rows = self.session.scalars(select(Product).where(Product.active.is_(True))).all()
-        return [CatalogItem(str(p.id), p.name, p.unit, p.barcode, p.sku, p.category) for p in rows]
+        return [CatalogItem(str(p.id), p.name, p.unit, p.barcode, p.sku, p.brand, p.category) for p in rows]
 
     def get_stock(self) -> dict[str, float]:
         rows = self.session.execute(

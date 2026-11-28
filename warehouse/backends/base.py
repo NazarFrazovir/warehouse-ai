@@ -22,6 +22,7 @@ class CatalogItem:
     unit: str = "шт"
     barcode: str | None = None
     sku: str | None = None
+    brand: str | None = None
     category: str | None = None
 
 

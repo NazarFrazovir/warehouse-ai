@@ -80,6 +80,14 @@ def test_product_search_and_create(client):
     assert [p["name"] for p in found] == ["Йогурт Яготинський 290г"]
 
 
+def test_product_search_by_article_and_brand(client):
+    client.post("/api/products", json={"name": "Амортизатор задній", "brand": "Sachs", "sku": "101 497"})
+    client.post("/api/products", json={"name": "Фільтр масляний", "brand": "Mann", "sku": "W 712/95"})
+    assert [p["brand"] for p in client.get("/api/products", params={"q": "101497"}).json()] == ["Sachs"]
+    assert [p["name"] for p in client.get("/api/products", params={"q": "W 712/95"}).json()] == ["Фільтр масляний"]
+    assert [p["name"] for p in client.get("/api/products", params={"q": "mann фільтр"}).json()] == ["Фільтр масляний"]
+
+
 def test_movements_feed_alerts(make_client):
     client, app = make_client()
     p = client.post("/api/products", json={"name": "Хліб", "min_stock": 5}).json()

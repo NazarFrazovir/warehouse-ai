@@ -9,7 +9,6 @@ from sqlalchemy.orm import Session
 
 from .db import utcnow
 from .evaluation import load_demo_catalog
-from .matching.normalize import parse_name
 from .models import ADJUSTMENT, RECEIPT, SALE, Invoice, InvoiceLine, Product, StockMovement, Supplier
 
 
@@ -24,7 +23,7 @@ def seed_demo(session: Session, seed: int = 42) -> dict[str, int]:
 
     products: list[tuple[Product, dict]] = []
     for item in load_demo_catalog():
-        p = Product(name=item["name"], norm_name=parse_name(item["name"]).norm, unit=item["unit"],
+        p = Product(name=item["name"], unit=item["unit"], sku=item.get("sku"), brand=item.get("brand"),
                     lead_time_days=2 if item["avg_daily"] >= 10 else 3, min_stock=0)
         session.add(p)
         products.append((p, item))

@@ -20,7 +20,9 @@ def _to_float(v):
 
 class ExtractedLine(BaseModel):
     name: str
-    supplier_sku: str | None = None
+    supplier_sku: str | None = None   # код/артикул у колонці постачальника («Код», «Арт.»)
+    article: str | None = None        # окремий артикул/номер виробника, якщо є друга колонка
+    brand: str | None = None          # бренд/виробник, якщо винесено в окрему колонку
     barcode: str | None = None
     unit: str | None = None
     quantity: float
@@ -64,6 +66,7 @@ class ProductIn(BaseModel):
     unit: str = "шт"
     barcode: str | None = None
     sku: str | None = None
+    brand: str | None = None
     category: str | None = None
     min_stock: float = 0
     lead_time_days: int | None = None

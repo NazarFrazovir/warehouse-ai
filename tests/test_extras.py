@@ -185,3 +185,17 @@ async def test_bot_confirm_button(tmp_path):
     assert "Оприбутковано" in q.edit_message_text.call_args.args[0]
     with bot.SessionLocal() as s:
         assert NativeBackend(s).get_stock()                                # залишки з'явились
+
+
+def test_demo_mode_is_flagged_on_every_invoice(session, settings):
+    from warehouse.services import InvoiceService
+
+    inv = InvoiceService(session, NativeBackend(session), MockExtractor(), settings).ingest(tiny_jpeg())
+    assert inv.warnings[0].startswith("ДЕМО-РЕЖИМ")           # видно і в панелі, і в Telegram
+    real = InvoiceService(session, NativeBackend(session), FakeExtractor({"supplier_name": "X", "lines": []}), settings).ingest(tiny_jpeg((1, 1, 1)))
+    assert not any("ДЕМО" in w for w in real.warnings)
+
+
+def test_bot_summary_shows_brand_and_code():
+    inv = {**INV, "lines": [{**INV["lines"][0], "brand": "SACHS", "supplier_sku": "101 497", "article": None}]}
+    assert "SACHS · 101 497" in format_invoice(inv)

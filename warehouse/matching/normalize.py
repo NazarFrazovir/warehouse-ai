@@ -46,6 +46,28 @@ _RE_WORD = re.compile(r"[a-zа-яіїєґ']+")
 _RE_NUMBER = re.compile(r"\d+(?:\.\d+)?")
 
 
+# кириличні «двійники» латиниці в артикулах: «В-123» і «B-123» — один код
+_CYR2LAT_CODE = str.maketrans("авекмнорстх", "abekmhopctx")
+
+
+def normalize_code(value) -> str:
+    """Артикул/код у канонічному вигляді: «3 397 014 615» = «3397014615», «W 712/95» = «w71295»."""
+    return re.sub(r"[\W_]", "", str(value or "").lower().translate(_CYR2LAT_CODE))
+
+
+def is_code_like(code: str) -> bool:
+    """Достатньо довгий і з цифрою — інакше збіг випадковий («abc», «1», «шт»)."""
+    return len(code) >= 4 and any(ch.isdigit() for ch in code)
+
+
+def compose_name(name: str, brand: str | None = None) -> str:
+    """Назва + бренд для порівняння: бренд часто окремою колонкою, а в каталозі — частиною назви (або навпаки)."""
+    name = name or ""
+    if brand and brand.strip() and brand.strip().lower() not in name.lower():
+        return f"{name} {brand.strip()}"
+    return name
+
+
 @dataclass
 class Parsed:
     raw: str

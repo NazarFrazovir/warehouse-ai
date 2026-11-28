@@ -4,7 +4,6 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..config import Settings
-from ..matching.normalize import parse_name
 from ..models import Product
 from .base import InventoryBackend
 from .native import NativeBackend
@@ -44,17 +43,16 @@ def sync_catalog(session: Session, backend: InventoryBackend) -> dict[str, int]:
     existing = {p.external_id: p for p in session.scalars(select(Product).where(Product.external_id.is_not(None)))}
     created = updated = 0
     for it in items:
-        norm = parse_name(it.name).norm
         p = existing.get(it.id)
         if p is None:
             session.add(
-                Product(name=it.name, norm_name=norm, unit=it.unit, barcode=it.barcode, sku=it.sku,
+                Product(name=it.name, unit=it.unit, barcode=it.barcode, sku=it.sku, brand=it.brand,
                         category=it.category, external_id=it.id)
             )
             created += 1
         else:
-            changed = (p.name, p.unit, p.barcode, p.sku, p.active) != (it.name, it.unit, it.barcode, it.sku, True)
-            p.name, p.norm_name, p.unit, p.barcode, p.sku, p.active = it.name, norm, it.unit, it.barcode, it.sku, True
+            changed = (p.name, p.unit, p.barcode, p.sku, p.brand, p.active) != (it.name, it.unit, it.barcode, it.sku, it.brand, True)
+            p.name, p.unit, p.barcode, p.sku, p.brand, p.active = it.name, it.unit, it.barcode, it.sku, it.brand, True
             updated += int(changed)
     seen = {it.id for it in items}
     deactivated = 0
