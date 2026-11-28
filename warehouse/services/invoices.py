@@ -1,0 +1,333 @@
+"""Життєвий цикл накладної: фото → розпізнавання → зіставлення → підтвердження → бекенд обліку."""
+
+from __future__ import annotations
+
+import hashlib
+import uuid
+from datetime import date
+from pathlib import Path
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from ..backends.base import BackendError, CatalogItem, InventoryBackend, ReceiptDoc, ReceiptLine
+from ..config import Settings
+from ..db import utcnow
+from ..extraction import InvoiceExtractor, prepare_image, validate_invoice
+from ..matching import ProductMatcher
+from ..matching.matcher import Ranker
+from ..matching.normalize import parse_name
+from ..models import Invoice, InvoiceLine, Product, ProductAlias, Supplier
+
+EXT = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp", "image/gif": ".gif", "application/pdf": ".pdf"}
+
+
+class NeedsDecision(Exception):
+    """Є рядки без товару — користувач має обрати: товар зі списку, «новий» або «пропустити»."""
+
+    def __init__(self, line_ids: list[int]):
+        super().__init__(f"Потрібне рішення для рядків: {line_ids}")
+        self.line_ids = line_ids
+
+
+_COUNT = {"шт", "уп", "пач", "пак", "ящ", "бут", "пл", "пляш", "пара", "рул", "кор", "блок", "комплект", "компл"}
+_WEIGHT = {"кг", "г", "гр", "т"}
+_VOLUME = {"л", "мл"}
+
+
+def _unit_family(u: str | None) -> str | None:
+    """Групи одиниць. Попереджаємо лише про принципову розбіжність (шт ↔ кг), а не про «шт» проти «л»:
+    молоко 0,9 л у накладній — це штуки, і така розбіжність у житті буденна."""
+    u = (u or "").lower().strip(" .")
+    for name, group in (("count", _COUNT), ("weight", _WEIGHT), ("volume", _VOLUME)):
+        if u in group:
+            return name
+    return None
+
+
+def _units_conflict(a: str | None, b: str | None) -> bool:
+    fa, fb = _unit_family(a), _unit_family(b)
+    if fa is None or fb is None or fa == fb:
+        return False
+    return {fa, fb} != {"count", "volume"}  # шт ↔ л вважаємо нормою (фасована рідина)
+
+
+class InvoiceService:
+    def __init__(
+        self,
+        session: Session,
+        backend: InventoryBackend,
+        extractor: InvoiceExtractor,
+        settings: Settings,
+        ranker: Ranker | None = None,
+    ):
+        self.s = session
+        self.backend = backend
+        self.extractor = extractor
+        self.cfg = settings
+        self.ranker = ranker
+
+    # ------------------------------------------------------------------ 1. розпізнавання
+    def ingest(self, data: bytes, *, source: str = "api") -> Invoice:
+        file_hash = hashlib.sha256(data).hexdigest()
+        prepared, media_type = prepare_image(data)
+
+        upload_dir = Path(self.cfg.upload_dir)
+        upload_dir.mkdir(parents=True, exist_ok=True)
+        path = upload_dir / f"{uuid.uuid4().hex}{EXT.get(media_type, '.bin')}"
+        path.write_bytes(prepared)
+
+        extracted = self.extractor.extract(prepared, media_type)
+        extracted, warnings, line_warnings = validate_invoice(extracted)
+
+        supplier = self._find_supplier(extracted.supplier_edrpou, extracted.supplier_name)
+
+        duplicate = self.s.scalar(
+            select(Invoice).where(Invoice.status != "rejected").where(
+                (Invoice.file_hash == file_hash)
+                | (
+                    (Invoice.number == extracted.number)
+                    & (Invoice.doc_date == extracted.date)
+                    & (Invoice.supplier_edrpou == extracted.supplier_edrpou)
+                    & (Invoice.number.is_not(None))
+                )
+            )
+        )
+        if duplicate:
+            warnings.append(f"Схоже на дублікат накладної №{duplicate.id} — перевірте, щоб не оприбуткувати двічі")
+
+        inv = Invoice(
+            supplier_id=supplier.id if supplier else None,
+            supplier_name=extracted.supplier_name,
+            supplier_edrpou=extracted.supplier_edrpou,
+            number=extracted.number,
+            doc_date=extracted.date,
+            total=extracted.total,
+            currency=extracted.currency,
+            source=source,
+            image_path=str(path),
+            file_hash=file_hash,
+            raw_extraction=extracted.model_dump(mode="json"),
+        )
+
+        matcher = ProductMatcher(
+            self.s, self.cfg.auto_match_threshold, self.cfg.suggest_threshold,
+            ranker=self.ranker if self.cfg.use_llm_ranker else None,
+        )
+        all_auto = True
+        for i, ln in enumerate(extracted.lines):
+            res = matcher.match(
+                ln.name,
+                supplier_id=supplier.id if supplier else None,
+                supplier_sku=ln.supplier_sku,
+                barcode=ln.barcode,
+                unit=ln.unit,
+            )
+            warn = line_warnings.get(i)
+            if res.product_id:
+                p_unit = self.s.get(Product, res.product_id).unit
+                if _units_conflict(ln.unit, p_unit):
+                    u_warn = f"Одиниця в накладній «{ln.unit}», у каталозі «{p_unit}» — перевірте фасування"
+                    warn = f"{warn}; {u_warn}" if warn else u_warn
+            if res.status != "auto" or warn:
+                all_auto = False
+            inv.lines.append(
+                InvoiceLine(
+                    position=i + 1,
+                    raw_name=ln.name,
+                    supplier_sku=ln.supplier_sku,
+                    barcode=ln.barcode,
+                    unit=ln.unit,
+                    qty=ln.quantity,
+                    price=ln.price,
+                    amount=ln.amount,
+                    vat_rate=ln.vat_rate,
+                    suggested_product_id=res.product_id,
+                    product_id=res.product_id,
+                    match_confidence=round(res.confidence, 3),
+                    match_method=res.method,
+                    match_status=res.status,
+                    candidates=res.candidates,
+                    warning=warn,
+                )
+            )
+        inv.warnings = warnings
+        inv.status = "ready" if (all_auto and not warnings and extracted.lines) else "needs_review"
+        self.s.add(inv)
+        self.s.commit()
+        return inv
+
+    # ------------------------------------------------------------------ 2. підтвердження
+    def confirm(self, invoice_id: int, decisions: dict | None = None, *, create_missing: bool = False) -> Invoice:
+        inv = self._get(invoice_id)
+        if inv.status == "confirmed":
+            return inv  # ідемпотентно
+        if inv.status == "rejected":
+            raise ValueError("Накладну відхилено")
+
+        if inv.status != "sync_failed":  # повторна відправка не перераховує рішення
+            decided = self._normalize_decisions(decisions or {})
+            unresolved = [
+                ln.id for ln in inv.lines
+                if decided.get(ln.id) is None and ln.product_id is None and not create_missing
+            ]
+            if unresolved:
+                raise NeedsDecision(unresolved)
+            self._apply_decisions(inv, decided, create_missing)
+            self._ensure_supplier(inv)
+            self._learn(inv)
+        self._push(inv)
+        self.s.commit()
+        return inv
+
+    def retry_sync(self, invoice_id: int) -> Invoice:
+        inv = self._get(invoice_id)
+        if inv.status != "sync_failed":
+            raise ValueError("Повторна відправка можлива лише для накладних зі статусом sync_failed")
+        return self.confirm(invoice_id)
+
+    def reject(self, invoice_id: int) -> Invoice:
+        inv = self._get(invoice_id)
+        if inv.status == "confirmed":
+            raise ValueError("Підтверджену накладну не можна відхилити")
+        inv.status = "rejected"
+        self.s.commit()
+        return inv
+
+    # ------------------------------------------------------------------ внутрішнє
+    def _get(self, invoice_id: int) -> Invoice:
+        inv = self.s.get(Invoice, invoice_id)
+        if inv is None:
+            raise LookupError(f"Накладної {invoice_id} не існує")
+        return inv
+
+    @staticmethod
+    def _normalize_decisions(raw: dict) -> dict[int, int | str]:
+        out: dict[int, int | str] = {}
+        for k, v in raw.items():
+            if isinstance(v, str) and v.isdigit():
+                v = int(v)
+            if not (isinstance(v, int) or v in ("new", "skip")):
+                raise ValueError(f"Некоректне рішення для рядка {k}: {v!r}")
+            out[int(k)] = v
+        return out
+
+    def _find_supplier(self, edrpou: str | None, name: str | None) -> Supplier | None:
+        if edrpou:
+            found = self.s.scalar(select(Supplier).where(Supplier.edrpou == edrpou))
+            if found:
+                return found
+        if name:
+            return self.s.scalar(select(Supplier).where(func.lower(Supplier.name) == name.lower().strip()))
+        return None
+
+    def _ensure_supplier(self, inv: Invoice) -> None:
+        if inv.supplier_id or not (inv.supplier_name or inv.supplier_edrpou):
+            return
+        ext = None
+        try:
+            ext = self.backend.find_supplier(inv.supplier_edrpou, inv.supplier_name)
+        except BackendError:
+            pass
+        sup = Supplier(name=inv.supplier_name or inv.supplier_edrpou or "—", edrpou=inv.supplier_edrpou, external_id=ext)
+        self.s.add(sup)
+        self.s.flush()
+        inv.supplier_id = sup.id
+
+    def _apply_decisions(self, inv: Invoice, decided: dict[int, int | str], create_missing: bool) -> None:
+        for ln in inv.lines:
+            d = decided.get(ln.id)
+            if d is None:
+                if ln.product_id is not None:
+                    ln.resolution = "accepted"
+                    continue
+                d = "new" if create_missing else "skip"
+            if d == "skip":
+                ln.product_id, ln.resolution = None, "skipped"
+            elif d == "new":
+                ln.product_id = self._create_product(ln).id
+                ln.resolution = "new"
+            else:
+                if self.s.get(Product, d) is None:
+                    raise ValueError(f"Товару {d} не існує")
+                ln.product_id = d
+                ln.resolution = "accepted" if d == ln.suggested_product_id else "corrected"
+
+    def _create_product(self, ln: InvoiceLine) -> Product:
+        ext_id = None
+        if self.backend.catalog_is_external:
+            try:
+                ext_id = self.backend.create_product(CatalogItem("", ln.raw_name, ln.unit or "шт", ln.barcode, ln.supplier_sku))
+            except BackendError:
+                ext_id = None
+        p = Product(
+            name=ln.raw_name.strip(),
+            norm_name=parse_name(ln.raw_name).norm,
+            unit=ln.unit or "шт",
+            barcode="".join(ch for ch in (ln.barcode or "") if ch.isdigit()) or None,
+            external_id=ext_id,
+        )
+        self.s.add(p)
+        self.s.flush()
+        return p
+
+    def _learn(self, inv: Invoice) -> None:
+        """Самонавчання: кожне підтвердження стає аліасом — наступного разу зіставлення без LLM і без людини."""
+        for ln in inv.lines:
+            if ln.product_id is None:
+                continue
+            product = self.s.get(Product, ln.product_id)
+            norm = parse_name(ln.raw_name).norm
+            sup_cond = ProductAlias.supplier_id.is_(None) if inv.supplier_id is None else ProductAlias.supplier_id == inv.supplier_id
+            alias = self.s.scalar(select(ProductAlias).where(ProductAlias.alias_norm == norm, sup_cond))
+            if alias:
+                alias.product_id = ln.product_id  # виправлення користувача має пріоритет
+                alias.times_confirmed += 1
+                alias.supplier_sku = ln.supplier_sku or alias.supplier_sku
+            elif norm != product.norm_name or ln.supplier_sku:
+                self.s.add(
+                    ProductAlias(
+                        product_id=ln.product_id, supplier_id=inv.supplier_id, alias_norm=norm,
+                        raw_alias=ln.raw_name, supplier_sku=ln.supplier_sku,
+                    )
+                )
+            if ln.barcode and not product.barcode:
+                product.barcode = "".join(ch for ch in ln.barcode if ch.isdigit()) or None
+        self.s.flush()
+
+    def _push(self, inv: Invoice) -> None:
+        receipt_lines: list[ReceiptLine] = []
+        warnings = list(inv.warnings or [])
+        for ln in inv.lines:
+            if ln.resolution == "skipped" or ln.product_id is None:
+                continue
+            bid = self.backend.id_of(self.s.get(Product, ln.product_id))
+            if not bid:
+                msg = f"Рядок {ln.position} «{ln.raw_name}» не передано в {self.backend.name}: товару немає в зовнішній системі"
+                if msg not in warnings:
+                    warnings.append(msg)
+                continue
+            receipt_lines.append(ReceiptLine(bid, ln.qty, ln.price, ln.amount, ln.unit))
+        inv.warnings = warnings
+
+        if not receipt_lines:  # нічого оприбутковувати (усе пропущено) — не помилка синхронізації
+            inv.warnings = warnings + ["Жодного рядка не оприбутковано"]
+            inv.status, inv.sync_error, inv.confirmed_at = "confirmed", None, utcnow()
+            return
+
+        supplier = self.s.get(Supplier, inv.supplier_id) if inv.supplier_id else None
+        doc = ReceiptDoc(
+            local_invoice_id=inv.id,
+            number=inv.number,
+            doc_date=inv.doc_date or date.today(),
+            supplier_name=inv.supplier_name,
+            supplier_edrpou=inv.supplier_edrpou,
+            supplier_external_id=supplier.external_id if supplier else None,
+            lines=receipt_lines,
+            currency=inv.currency,
+        )
+        try:
+            inv.external_doc_id = self.backend.create_receipt(doc)
+            inv.status, inv.sync_error, inv.confirmed_at = "confirmed", None, utcnow()
+        except BackendError as exc:
+            inv.status, inv.sync_error = "sync_failed", str(exc)

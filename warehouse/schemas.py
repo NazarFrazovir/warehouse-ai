@@ -1,0 +1,75 @@
+"""Pydantic-схеми: те, що повертає розпізнавання, та DTO для API."""
+
+from __future__ import annotations
+
+import datetime as dt
+
+from pydantic import BaseModel, Field, field_validator
+
+
+def _to_float(v):
+    """LLM інколи повертає '1 234,50' замість числа."""
+    if v is None or isinstance(v, (int, float)):
+        return v
+    s = str(v).replace(" ", "").replace(" ", "").replace(",", ".")
+    try:
+        return float(s)
+    except ValueError:
+        return None
+
+
+class ExtractedLine(BaseModel):
+    name: str
+    supplier_sku: str | None = None
+    barcode: str | None = None
+    unit: str | None = None
+    quantity: float
+    price: float | None = None
+    amount: float | None = None
+    vat_rate: float | None = None
+
+    _num = field_validator("quantity", "price", "amount", "vat_rate", mode="before")(_to_float)
+
+
+class ExtractedInvoice(BaseModel):
+    supplier_name: str | None = None
+    supplier_edrpou: str | None = None
+    number: str | None = None
+    date: dt.date | None = None
+    currency: str = "UAH"
+    total: float | None = None
+    lines: list[ExtractedLine] = Field(default_factory=list)
+
+    _num = field_validator("total", mode="before")(_to_float)
+
+    @field_validator("supplier_edrpou", mode="before")
+    @classmethod
+    def _digits_only(cls, v):
+        if v is None:
+            return None
+        digits = "".join(ch for ch in str(v) if ch.isdigit())
+        return digits or None
+
+
+class MovementIn(BaseModel):
+    product_id: int
+    qty: float = Field(gt=0, description="Додатне число; знак визначається видом руху")
+    kind: str = Field(pattern="^(sale|writeoff|adjustment_plus|adjustment_minus)$")
+    occurred_at: dt.date | None = None
+    note: str | None = None
+
+
+class ProductIn(BaseModel):
+    name: str
+    unit: str = "шт"
+    barcode: str | None = None
+    sku: str | None = None
+    category: str | None = None
+    min_stock: float = 0
+    lead_time_days: int | None = None
+
+
+class ConfirmIn(BaseModel):
+    # line_id -> product_id | "new" | "skip"
+    decisions: dict[int, int | str] = Field(default_factory=dict)
+    create_missing: bool = False

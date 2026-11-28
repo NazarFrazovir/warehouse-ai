@@ -1,0 +1,61 @@
+# Типова відповідність сутностей 1С полям нашої системи.
+#
+# ВАЖЛИВО: імена об'єктів і реквізитів залежать від конфігурації (Бухгалтерія для України,
+# УТП, BAS, кастомні доробки). Значення нижче — типові, але їх НЕ перевірено на вашій базі.
+# Скопіюйте цей файл (ONEC_MAPPING_FILE), змініть потрібні рядки; решта береться звідси.
+# Підказку з реальними іменами дає:  warehouse onec-discover
+#
+# Формат: «наше поле: ім'я реквізиту в OData».
+
+catalog:                                   # Номенклатура
+  entity: Catalog_Номенклатура
+  id: Ref_Key
+  name: Description
+  sku: Артикул
+  barcode: null                            # у багатьох конфігураціях штрихкоди — окремий регістр
+  unit_ref: БазоваяЕдиницаИзмерения_Key
+  unit_entity: Catalog_ЕдиницыИзмерения    # null — не розкривати одиницю (буде «шт»)
+  unit_name: Description
+  filter: "IsFolder eq false and DeletionMark eq false"
+  page_size: 500
+
+counterparties:                            # Контрагенти (постачальники)
+  entity: Catalog_Контрагенты
+  id: Ref_Key
+  name: Description
+  edrpou: КодПоЕДРПОУ                      # у «російських» конфігураціях — ИНН
+
+stock:                                     # Залишки (віртуальна таблиця регістра)
+  entity: AccumulationRegister_ТоварыНаСкладах/Balance()
+  product: Номенклатура_Key
+  qty: КоличествоBalance
+  warehouse: Склад_Key                     # null — сумувати по всіх складах
+
+movements:                                 # Рух (для прогнозу споживання)
+  entity: AccumulationRegister_ТоварыНаСкладах
+  period: Period
+  product: Номенклатура_Key
+  qty: Количество
+  record_type: RecordType
+  expense_value: Expense
+
+receipt:                                   # Документ «Поступлення товарів і послуг»
+  entity: Document_ПоступлениеТоваровУслуг
+  date: Date
+  supplier: Контрагент_Key
+  organization: Организация_Key
+  warehouse: Склад_Key
+  comment: Комментарий
+  lines_table: Товары
+  line:
+    product: Номенклатура_Key
+    qty: Количество
+    price: Цена
+    amount: Сумма
+    unit: null                             # напр. ЕдиницаИзмерения_Key, якщо конфігурація вимагає
+  extra: {}                                # інші обов'язкові реквізити, напр. {ВидОперации: Товары}
+  post: false                              # false = створюємо НЕПРОВЕДЕНИЙ документ, бухгалтер проводить сам
+
+create_product:                            # створення нових товарів у 1С (за замовчуванням вимкнено)
+  enabled: false
+  extra: {}

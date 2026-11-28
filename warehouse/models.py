@@ -1,0 +1,134 @@
+from __future__ import annotations
+
+from datetime import date, datetime
+
+from sqlalchemy import JSON, Date, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from .db import Base, utcnow
+
+# Види руху товару
+RECEIPT = "receipt"          # прихід за накладною
+SALE = "sale"                # продаж
+WRITEOFF = "writeoff"        # списання (брак, термін придатності)
+ADJUSTMENT = "adjustment"    # інвентаризація (±)
+OUTGOING_KINDS = (SALE, WRITEOFF)
+
+
+class Supplier(Base):
+    __tablename__ = "suppliers"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(255))
+    edrpou: Mapped[str | None] = mapped_column(String(16), unique=True)
+    external_id: Mapped[str | None] = mapped_column(String(64), index=True)  # Ref_Key контрагента в 1С
+
+
+class Product(Base):
+    __tablename__ = "products"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(255))
+    norm_name: Mapped[str] = mapped_column(String(255), default="")
+    unit: Mapped[str] = mapped_column(String(16), default="шт")
+    barcode: Mapped[str | None] = mapped_column(String(32), index=True)
+    sku: Mapped[str | None] = mapped_column(String(64))
+    category: Mapped[str | None] = mapped_column(String(64))
+    external_id: Mapped[str | None] = mapped_column(String(64), unique=True)  # Ref_Key номенклатури в 1С
+    min_stock: Mapped[float] = mapped_column(Float, default=0)
+    lead_time_days: Mapped[int | None] = mapped_column(Integer)  # термін поставки; None = за замовчуванням
+    active: Mapped[bool] = mapped_column(default=True)
+
+    aliases: Mapped[list[ProductAlias]] = relationship(back_populates="product", cascade="all, delete-orphan")
+
+
+class ProductAlias(Base):
+    """Те, як товар називається у конкретного постачальника. Наповнюється самонавчанням."""
+
+    __tablename__ = "product_aliases"
+    __table_args__ = (UniqueConstraint("alias_norm", "supplier_id", name="uq_alias_supplier"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    product_id: Mapped[int] = mapped_column(ForeignKey("products.id"), index=True)
+    supplier_id: Mapped[int | None] = mapped_column(ForeignKey("suppliers.id"))
+    alias_norm: Mapped[str] = mapped_column(String(255), index=True)
+    raw_alias: Mapped[str] = mapped_column(String(255))
+    supplier_sku: Mapped[str | None] = mapped_column(String(64), index=True)
+    times_confirmed: Mapped[int] = mapped_column(Integer, default=1)
+
+    product: Mapped[Product] = relationship(back_populates="aliases")
+
+
+class StockMovement(Base):
+    __tablename__ = "stock_movements"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    product_id: Mapped[int] = mapped_column(ForeignKey("products.id"), index=True)
+    qty: Mapped[float] = mapped_column(Float)  # зі знаком: + прихід, − видаток
+    kind: Mapped[str] = mapped_column(String(16))
+    unit_price: Mapped[float | None] = mapped_column(Float)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    invoice_id: Mapped[int | None] = mapped_column(ForeignKey("invoices.id"))
+    note: Mapped[str | None] = mapped_column(String(255))
+
+
+class Invoice(Base):
+    __tablename__ = "invoices"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    supplier_id: Mapped[int | None] = mapped_column(ForeignKey("suppliers.id"))
+    supplier_name: Mapped[str | None] = mapped_column(String(255))
+    supplier_edrpou: Mapped[str | None] = mapped_column(String(16))
+    number: Mapped[str | None] = mapped_column(String(64))
+    doc_date: Mapped[date | None] = mapped_column(Date)
+    total: Mapped[float | None] = mapped_column(Float)
+    currency: Mapped[str] = mapped_column(String(8), default="UAH")
+
+    # new | needs_review | ready | confirmed | sync_failed | rejected
+    status: Mapped[str] = mapped_column(String(16), default="needs_review", index=True)
+    source: Mapped[str] = mapped_column(String(16), default="api")
+    image_path: Mapped[str | None] = mapped_column(String(512))
+    file_hash: Mapped[str | None] = mapped_column(String(64), index=True)
+    warnings: Mapped[list] = mapped_column(JSON, default=list)
+    raw_extraction: Mapped[dict | None] = mapped_column(JSON)
+
+    external_doc_id: Mapped[str | None] = mapped_column(String(128))  # документ в 1С
+    sync_error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    confirmed_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+    lines: Mapped[list[InvoiceLine]] = relationship(
+        back_populates="invoice", cascade="all, delete-orphan", order_by="InvoiceLine.position"
+    )
+
+
+class InvoiceLine(Base):
+    __tablename__ = "invoice_lines"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    invoice_id: Mapped[int] = mapped_column(ForeignKey("invoices.id"), index=True)
+    position: Mapped[int] = mapped_column(Integer, default=0)
+
+    raw_name: Mapped[str] = mapped_column(String(255))
+    supplier_sku: Mapped[str | None] = mapped_column(String(64))
+    barcode: Mapped[str | None] = mapped_column(String(32))
+    unit: Mapped[str | None] = mapped_column(String(16))
+    qty: Mapped[float] = mapped_column(Float)
+    price: Mapped[float | None] = mapped_column(Float)
+    amount: Mapped[float | None] = mapped_column(Float)
+    vat_rate: Mapped[float | None] = mapped_column(Float)
+
+    # результат зіставлення (не змінюється після розпізнавання)
+    suggested_product_id: Mapped[int | None] = mapped_column(ForeignKey("products.id"))
+    match_confidence: Mapped[float] = mapped_column(Float, default=0)
+    match_method: Mapped[str | None] = mapped_column(String(16))
+    match_status: Mapped[str] = mapped_column(String(12), default="unmatched")  # auto | suggested | unmatched
+    candidates: Mapped[list] = mapped_column(JSON, default=list)
+    warning: Mapped[str | None] = mapped_column(String(255))
+
+    # рішення користувача
+    product_id: Mapped[int | None] = mapped_column(ForeignKey("products.id"))
+    resolution: Mapped[str | None] = mapped_column(String(12))  # accepted | corrected | new | skipped
+
+    invoice: Mapped[Invoice] = relationship(back_populates="lines")
+    product: Mapped[Product | None] = relationship(foreign_keys=[product_id])
