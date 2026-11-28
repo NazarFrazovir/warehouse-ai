@@ -12,6 +12,7 @@
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass, field
 from typing import Protocol
 
@@ -21,6 +22,8 @@ from sqlalchemy.orm import Session
 
 from ..models import Product, ProductAlias
 from .normalize import Parsed, compose_name, is_code_like, normalize_code, parse_name
+
+log = logging.getLogger("warehouse.matching")
 
 
 @dataclass
@@ -141,6 +144,7 @@ class ProductMatcher:
         self.auto = auto_threshold
         self.suggest = suggest_threshold
         self.ranker = ranker
+        self._ranker_failed = False
 
         products = session.scalars(select(Product).where(Product.active.is_(True))).all()
         self.items = {
@@ -299,10 +303,15 @@ class ProductMatcher:
 
     def _arbitrate(self, raw: str, unit: str | None, candidates: list[dict], fallback: MatchResult) -> MatchResult:
         pool = [{**c, "unit": None} for c in candidates]
+        if self._ranker_failed:
+            return fallback
         try:
             choice = self.ranker.choose(raw, unit, pool)  # type: ignore[union-attr]
-        except Exception:
-            return fallback  # LLM недоступний — працюємо на нечіткому пошуку
+        except Exception as exc:
+            # LLM недоступний — працюємо на нечіткому пошуку, але не мовчки і не повторюємо збій на кожному рядку
+            log.warning("LLM-арбітр вимкнено для цієї накладної: %s", exc)
+            self._ranker_failed = True
+            return fallback
         if choice.product_id in {c["product_id"] for c in candidates}:
             # LLM не може сам «автозатвердити» — максимум «підказка» або «авто» за високої впевненості
             conf = min(choice.confidence, 0.95)

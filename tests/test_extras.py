@@ -38,13 +38,16 @@ def test_seed_demo_produces_meaningful_alerts(session, settings):
 
 
 # ---------------------------------------------------------------- Claude-екстрактор (клієнт підмінено)
-def _fake_client(payload=None, raises=None):
+def _fake_client(payload=None, *, text=None, stop_reason="end_turn", raises=None):
+    import json
+
     client = MagicMock()
     if raises:
         client.messages.create.side_effect = raises
     else:
-        block = SimpleNamespace(type="tool_use", name="record_invoice", input=payload)
-        client.messages.create.return_value = SimpleNamespace(content=[block])
+        body = text if text is not None else json.dumps(payload)
+        client.messages.create.return_value = SimpleNamespace(
+            stop_reason=stop_reason, content=[SimpleNamespace(type="text", text=body)])
     return client
 
 
@@ -53,7 +56,8 @@ def test_claude_extractor_builds_vision_request_and_parses():
     out = ClaudeExtractor(None, "claude-sonnet-5-5", client=client).extract(tiny_jpeg(), "image/jpeg")
     assert out.lines[0].quantity == 2.5
     kw = client.messages.create.call_args.kwargs
-    assert kw["tool_choice"] == {"type": "tool", "name": "record_invoice"}      # примусова структура
+    assert kw["output_config"]["format"]["type"] == "json_schema"       # структурований вивід
+    assert "tool_choice" not in kw and "tools" not in kw                # примусовий tool_choice нові моделі відхиляють (400)
     assert kw["messages"][0]["content"][0]["type"] == "image"
     assert kw["model"] == "claude-sonnet-5-5"
 
@@ -67,12 +71,59 @@ def test_claude_extractor_sends_pdf_as_document():
 def test_claude_extractor_errors_are_explicit():
     with pytest.raises(ExtractionError, match="ANTHROPIC_API_KEY"):
         ClaudeExtractor(None, "m")
-    client = MagicMock()
-    client.messages.create.return_value = SimpleNamespace(content=[SimpleNamespace(type="text", text="sorry")])
-    with pytest.raises(ExtractionError, match="не повернула"):
-        ClaudeExtractor(None, "m", client=client).extract(tiny_jpeg(), "image/jpeg")
-    with pytest.raises(ExtractionError, match="некоректну"):
-        ClaudeExtractor(None, "m", client=_fake_client({"lines": [{"name": "x"}]})).extract(tiny_jpeg(), "image/jpeg")
+    ex = lambda c: ClaudeExtractor(None, "m", client=c).extract(tiny_jpeg(), "image/jpeg")  # noqa: E731
+    with pytest.raises(ExtractionError, match="некоректний JSON"):
+        ex(_fake_client(text="вибачте, не можу"))
+    with pytest.raises(ExtractionError, match="некоректну структуру"):
+        ex(_fake_client({"lines": [{"name": "x"}]}))
+    with pytest.raises(ExtractionError, match="refusal"):
+        ex(_fake_client(text="{}", stop_reason="refusal"))
+    with pytest.raises(ExtractionError, match="завелика"):
+        ex(_fake_client(text='{"lines": [', stop_reason="max_tokens"))
+
+
+def test_null_currency_defaults_to_uah():
+    client = _fake_client({"currency": None, "lines": [{"name": "x", "quantity": 1}]})
+    assert ClaudeExtractor(None, "m", client=client).extract(tiny_jpeg(), "image/jpeg").currency == "UAH"
+
+
+def _walk_objects(node):
+    if isinstance(node, dict):
+        if node.get("type") == "object":
+            yield node
+        for v in node.values():
+            yield from _walk_objects(v)
+    elif isinstance(node, list):
+        for v in node:
+            yield from _walk_objects(v)
+
+
+@pytest.mark.parametrize("name", ["invoice", "ranker"])
+def test_schemas_obey_structured_output_limits(name):
+    """Живого виклику API в тестах немає — тому перевіряємо схему на вимоги structured outputs."""
+    from warehouse.extraction.claude import INVOICE_SCHEMA
+    from warehouse.matching.ranker import SCHEMA
+
+    schema = INVOICE_SCHEMA if name == "invoice" else SCHEMA
+    forbidden = {"minimum", "maximum", "multipleOf", "minLength", "maxLength", "default", "$ref", "oneOf", "patternProperties"}
+    seen = []
+
+    def check(node):
+        if isinstance(node, dict):
+            assert not (forbidden & node.keys()), f"непідтримуване слово в схемі: {forbidden & node.keys()}"
+            assert not isinstance(node.get("type"), list), "масив типів не з підтримуваного підмножини — використайте anyOf"
+            for v in node.values():
+                check(v)
+        elif isinstance(node, list):
+            for v in node:
+                check(v)
+
+    check(schema)
+    for obj in _walk_objects(schema):
+        seen.append(obj)
+        assert obj["additionalProperties"] is False                       # обов'язково для кожного об'єкта
+        assert set(obj["required"]) == set(obj["properties"])             # усі поля обов'язкові (відсутнє = null)
+    assert seen
 
 
 def test_mock_extractor_is_arithmetically_consistent():
@@ -235,24 +286,59 @@ def test_anthropic_connection_failure_message():
 
 
 def test_real_sdk_request_roundtrip():
-    """Запит формується коректно SDK-шною серіалізацією, а tool_use розбирається в ExtractedInvoice."""
+    """Запит формується коректно SDK-шною серіалізацією, а JSON-відповідь розбирається в ExtractedInvoice."""
+    import json
+
     httpx2 = pytest.importorskip("httpx2")
     seen = {}
+    answer = {"supplier_name": None, "supplier_edrpou": None, "number": None, "date": None, "currency": "UAH", "total": None,
+              "lines": [{"name": "К-Т СКЛООЧ.", "supplier_sku": "3 397 014 615", "article": None, "brand": "BOSCH", "barcode": None,
+                         "unit": None, "quantity": 1, "price": 20.84, "amount": None, "vat_rate": None}]}
 
     def handler(req):
-        import json
-
         seen.update(json.loads(req.content))
         return httpx2.Response(200, json={
-            "id": "m", "type": "message", "role": "assistant", "model": "x", "stop_reason": "tool_use",
+            "id": "m", "type": "message", "role": "assistant", "model": "x", "stop_reason": "end_turn",
             "usage": {"input_tokens": 1, "output_tokens": 1},
-            "content": [{"type": "tool_use", "id": "t", "name": "record_invoice",
-                         "input": {"lines": [{"name": "К-Т СКЛООЧ.", "supplier_sku": "3 397 014 615", "brand": "BOSCH", "quantity": 1, "price": 20.84}]}}]})
+            "content": [{"type": "text", "text": json.dumps(answer)}]})
 
     out = ClaudeExtractor(None, "claude-sonnet-5-5", client=_sdk_client(handler)).extract(tiny_jpeg(), "image/jpeg")
     assert out.lines[0].brand == "BOSCH" and out.lines[0].supplier_sku == "3 397 014 615"
-    assert seen["tool_choice"] == {"type": "tool", "name": "record_invoice"}
+    assert "tool_choice" not in seen and seen["output_config"]["format"]["schema"]["additionalProperties"] is False
     assert seen["messages"][0]["content"][0]["source"]["media_type"] == "image/jpeg"
+
+
+# ---------------------------------------------------------------- LLM-арбітр
+def test_ranker_uses_structured_output():
+    from warehouse.matching.ranker import ClaudeRanker
+
+    client = _fake_client({"product_id": 7, "confidence": 0.93, "reason": "same"})
+    choice = ClaudeRanker(None, "m", client=client).choose("йог", "шт", [{"product_id": 7, "name": "Йогурт"}])
+    assert (choice.product_id, choice.confidence) == (7, 0.93)
+    assert "tool_choice" not in client.messages.create.call_args.kwargs
+    none = ClaudeRanker(None, "m", client=_fake_client({"product_id": None, "confidence": 0.8, "reason": ""})).choose("x", None, [])
+    assert none.product_id is None
+
+
+def test_ranker_failure_is_logged_once_and_not_repeated(session, caplog):
+    import logging
+
+    from warehouse.matching import ProductMatcher
+    from conftest import add_products
+
+    add_products(session, "Йогурт Яготинський 290г", "Йогурт Яготинський 150г", "Йогурт Галичина 125г")
+    calls = []
+
+    class Broken:
+        def choose(self, *a):
+            calls.append(1)
+            raise ExtractionError("Anthropic відхилив ключ API (401)")
+
+    m = ProductMatcher(session, ranker=Broken())
+    with caplog.at_level(logging.WARNING, logger="warehouse.matching"):
+        r1, r2 = m.match("йог. ягот."), m.match("йогурт галичина")
+    assert r1.method == "fuzzy" and len(calls) == 1                       # запасний режим працює, збій не повторюється
+    assert "LLM-арбітр вимкнено" in caplog.text and "401" in caplog.text  # і не замовчується
 
 
 # ---------------------------------------------------------------- API ніколи не віддає голий «Internal Server Error»

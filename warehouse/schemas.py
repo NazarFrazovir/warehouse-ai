@@ -44,6 +44,11 @@ class ExtractedInvoice(BaseModel):
 
     _num = field_validator("total", mode="before")(_to_float)
 
+    @field_validator("currency", mode="before")
+    @classmethod
+    def _default_currency(cls, v):
+        return v or "UAH"
+
     @field_validator("supplier_edrpou", mode="before")
     @classmethod
     def _digits_only(cls, v):

@@ -1,4 +1,4 @@
-"""Розпізнавання накладної через Claude (vision + примусовий structured output через tool use).
+"""Розпізнавання накладної через Claude (vision + структурований JSON-вивід).
 
 OCR і структурування робить одна модель: вона бачить фото цілком (таблиця, штампи, рукописні правки),
 тому надійніша за конвеєр «Tesseract → регулярки».
@@ -9,12 +9,9 @@ from __future__ import annotations
 import base64
 from datetime import date
 
-import anthropic
-
+from ..llm import call_json, explain_api_error, nullable  # noqa: F401  (explain_api_error — для зворотної сумісності)
 from ..schemas import ExtractedInvoice
 from .base import ExtractionError
-
-TOOL_NAME = "record_invoice"
 
 SYSTEM_PROMPT = """You extract data from photos/scans of supplier invoices (видаткова накладна, \
 товарно-транспортна накладна, рахунок-фактура) used by shops, workshops, auto-parts stores, building-supply and other small businesses in Ukraine \
@@ -37,63 +34,39 @@ Rules:
   description available.
 - date → ISO format YYYY-MM-DD."""
 
-TOOL_SCHEMA = {
-    "type": "object",
-    "properties": {
-        "supplier_name": {"type": ["string", "null"]},
-        "supplier_edrpou": {"type": ["string", "null"]},
-        "number": {"type": ["string", "null"], "description": "Invoice number"},
-        "date": {"type": ["string", "null"], "description": "YYYY-MM-DD"},
-        "currency": {"type": "string", "default": "UAH"},
-        "total": {"type": ["number", "null"], "description": "Grand total as printed (Разом / До сплати)"},
-        "lines": {
-            "type": "array",
-            "items": {
-                "type": "object",
-                "properties": {
-                    "name": {"type": "string"},
-                    "supplier_sku": {"type": ["string", "null"], "description": "Code/article column of the row (Код, Арт.)"},
-                    "article": {"type": ["string", "null"], "description": "Manufacturer article if a second code column exists"},
-                    "brand": {"type": ["string", "null"], "description": "Brand/manufacturer column (Бренд, Виробник)"},
-                    "barcode": {"type": ["string", "null"]},
-                    "unit": {"type": ["string", "null"]},
-                    "quantity": {"type": "number"},
-                    "price": {"type": ["number", "null"]},
-                    "amount": {"type": ["number", "null"]},
-                    "vat_rate": {"type": ["number", "null"], "description": "VAT %, e.g. 20"},
-                },
-                "required": ["name", "quantity"],
-            },
-        },
-    },
-    "required": ["lines"],
+def _line_schema() -> dict:
+    props = {
+        "name": {"type": "string", "description": "Product name exactly as printed"},
+        "supplier_sku": nullable("string", "Code/article column of the row (Код, Арт.)"),
+        "article": nullable("string", "Manufacturer article if a second code column exists"),
+        "brand": nullable("string", "Brand/manufacturer column (Бренд, Виробник)"),
+        "barcode": nullable("string"),
+        "unit": nullable("string"),
+        "quantity": {"type": "number"},
+        "price": nullable("number", "Unit price as printed"),
+        "amount": nullable("number", "Line total as printed"),
+        "vat_rate": nullable("number", "VAT %, e.g. 20"),
+    }
+    return {"type": "object", "properties": props, "required": list(props), "additionalProperties": False}
+
+
+_INVOICE_PROPS = {
+    "supplier_name": nullable("string"),
+    "supplier_edrpou": nullable("string"),
+    "number": nullable("string", "Invoice number"),
+    "date": nullable("string", "YYYY-MM-DD"),
+    "currency": {"type": "string", "description": "ISO code, UAH if not stated"},
+    "total": nullable("number", "Grand total as printed (Разом / До сплати)"),
+    "lines": {"type": "array", "items": _line_schema()},
 }
 
-
-def explain_api_error(exc: Exception, model: str = "") -> str:
-    """Перетворює помилку Anthropic API на пораду, що робити (а не «Internal Server Error»)."""
-    if isinstance(exc, anthropic.APITimeoutError):
-        return "Anthropic API не відповів вчасно — спробуйте ще раз (або надішліть менше/легше фото)"
-    if isinstance(exc, anthropic.APIConnectionError):
-        return "Немає з'єднання з api.anthropic.com — перевірте інтернет, VPN/проксі та фаєрвол"
-    status = getattr(exc, "status_code", None)
-    detail = getattr(exc, "message", None) or str(exc)
-    low = detail.lower()
-    if status == 401:
-        return "Anthropic відхилив ключ API (401). Перевірте ANTHROPIC_API_KEY у файлі .env: без пробілів і лапок, ключ має починатись із sk-ant-"
-    if status == 403:
-        return f"Ключу API заборонено доступ (403): {detail}"
-    if status == 400 and ("credit balance" in low or "billing" in low):
-        return "На балансі Anthropic API закінчились кошти. Поповніть баланс: Console → Plans & Billing"
-    if status == 404:
-        return f"Модель «{model}» недоступна для цього ключа (404). Змініть ANTHROPIC_MODEL у .env"
-    if status == 413:
-        return "Файл завеликий для API — зробіть фото меншого розміру"
-    if status == 429:
-        return "Перевищено ліміт запитів Anthropic API (429) — зачекайте хвилину й повторіть"
-    if status and status >= 500:
-        return f"Сервіс Anthropic тимчасово недоступний ({status}) — повторіть через хвилину"
-    return f"Помилка Anthropic API ({status}): {detail[:300]}"
+# Усі поля обов'язкові (відсутнє значення = null), additionalProperties: false — вимоги structured outputs.
+INVOICE_SCHEMA = {
+    "type": "object",
+    "properties": _INVOICE_PROPS,
+    "required": list(_INVOICE_PROPS),
+    "additionalProperties": False,
+}
 
 
 class ClaudeExtractor:
@@ -103,40 +76,26 @@ class ClaudeExtractor:
                 raise ExtractionError("Не задано ANTHROPIC_API_KEY (або використайте EXTRACTOR=mock для демо)")
             import anthropic
 
-            client = anthropic.Anthropic(api_key=api_key, max_retries=3, timeout=120)
+            client = anthropic.Anthropic(api_key=api_key, max_retries=3, timeout=180)
         self.client = client
         self.model = model
 
     def extract(self, data: bytes, media_type: str) -> ExtractedInvoice:
         b64 = base64.standard_b64encode(data).decode()
-        if media_type == "application/pdf":
-            block = {"type": "document", "source": {"type": "base64", "media_type": media_type, "data": b64}}
-        else:
-            block = {"type": "image", "source": {"type": "base64", "media_type": media_type, "data": b64}}
+        kind = "document" if media_type == "application/pdf" else "image"
+        block = {"type": kind, "source": {"type": "base64", "media_type": media_type, "data": b64}}
 
+        payload = call_json(
+            self.client,
+            model=self.model,
+            schema=INVOICE_SCHEMA,
+            system=SYSTEM_PROMPT,
+            content=[block, {"type": "text", "text": "Extract this invoice as JSON."}],
+        )
         try:
-            response = self.client.messages.create(
-                model=self.model,
-                max_tokens=8000,
-                system=SYSTEM_PROMPT,
-                tools=[{"name": TOOL_NAME, "description": "Record the extracted invoice", "input_schema": TOOL_SCHEMA}],
-                tool_choice={"type": "tool", "name": TOOL_NAME},
-                messages=[
-                    {
-                        "role": "user",
-                        "content": [block, {"type": "text", "text": "Extract this invoice."}],
-                    }
-                ],
-            )
-        except anthropic.APIError as exc:
-            raise ExtractionError(explain_api_error(exc, self.model)) from exc
-        for part in response.content:
-            if getattr(part, "type", None) == "tool_use" and part.name == TOOL_NAME:
-                try:
-                    return ExtractedInvoice.model_validate(part.input)
-                except Exception as exc:
-                    raise ExtractionError(f"Модель повернула некоректну структуру: {exc}") from exc
-        raise ExtractionError("Модель не повернула результат розпізнавання")
+            return ExtractedInvoice.model_validate(payload)
+        except Exception as exc:
+            raise ExtractionError(f"Модель повернула некоректну структуру: {exc}") from exc
 
 
 class MockExtractor:
