@@ -112,6 +112,7 @@
   .field input { padding-left:38px; width:100%; }
   .seg-ctl { display:inline-flex; padding:3px; background:var(--surface-2); border-radius:11px; gap:2px; flex-wrap:wrap; }
   .seg-ctl button { border:0; background:transparent; padding:6px 13px; border-radius:8px; cursor:pointer; color:var(--ink2); font-weight:600; font-size:14px; }
+  .seg-ctl button:disabled { cursor:default; opacity:.55; }
   .seg-ctl button[aria-pressed="true"] { background:var(--surface); color:var(--ink); box-shadow:0 1px 2px rgba(16,24,40,.12); }
   .notice { display:flex; gap:10px; align-items:flex-start; padding:11px 14px; border-radius:11px; font-size:14px; background:color-mix(in srgb,var(--c) 13%,transparent); }
   .notice .i { color:var(--c); margin-top:1px; } .notice + .notice { margin-top:8px; }
@@ -523,9 +524,15 @@ function invoiceRow(i) {
 
 function spendBars(spend, limit = 8) {
   if (!spend.length) return empty("chart", "Поки що немає витрат", "Дані з'являться після першої оприбуткованої накладної.");
-  const rows = spend.slice(0, limit), max = Math.max(...rows.map(r => r.amount)), total = spend.reduce((s, r) => s + r.amount, 0);
-  return `<div class="bars" role="list">${rows.map(r => `<div class="bar-row" role="listitem" tabindex="0" data-tip="${esc(`${r.supplier}\n${fmt(r.amount)} ₴ · ${fmt(100 * r.amount / total, 1)}% витрат\n${r.invoices} ${plural(r.invoices, "накладна", "накладні", "накладних")}`)}">
-    <div class="clip">${esc(r.supplier)}</div><div class="bar-track"><div class="bar-box"><div class="bar-fill" style="--w:${Math.max(1, 100 * r.amount / max)}%"></div></div><span class="bar-val num">${fmt(r.amount)} ₴</span></div></div>`).join("")}</div>`;
+  const groups = {}; spend.forEach(r => (groups[r.currency || "UAH"] ||= []).push(r));
+  const keys = Object.keys(groups);
+  // суми в різних валютах не додаються й не порівнюються на одній шкалі — кожна валюта окремою групою
+  return keys.map((c, i) => `${keys.length > 1 ? `<h3 class="small mute" style="margin:${i ? 18 : 0}px 0 8px;font-weight:650">${CUR[c] || ""} ${esc(c)}</h3>` : ""}${barGroup(groups[c], c, limit)}`).join("");
+}
+function barGroup(all, cur, limit) {
+  const rows = all.slice(0, limit), max = Math.max(...rows.map(r => r.amount)), total = all.reduce((s, r) => s + r.amount, 0), sym = CUR[cur] || cur;
+  return `<div class="bars" role="list">${rows.map(r => `<div class="bar-row" role="listitem" tabindex="0" data-tip="${esc(`${r.supplier}\n${fmt(r.amount)} ${sym} · ${fmt(100 * r.amount / total, 1)}% витрат\n${r.invoices} ${plural(r.invoices, "накладна", "накладні", "накладних")}`)}">
+    <div class="clip">${esc(r.supplier)}</div><div class="bar-track"><div class="bar-box"><div class="bar-fill" style="--w:${Math.max(1, 100 * r.amount / max)}%"></div></div><span class="bar-val num">${fmt(r.amount)} ${sym}</span></div></div>`).join("")}</div>`;
 }
 
 /* ============================== НАКЛАДНІ ============================== */
@@ -579,8 +586,8 @@ function renderReview() {
         ${l.warning ? `<div class="notice warn" style="margin-top:8px">${icon("alert", "sm")}<div class="small">${esc(l.warning)}</div></div>` : ""}</div>
       <div class="pick-box">${target}</div>
       <div class="qty"><span class="cap">К-сть</span>${fmt(l.qty, 3)} ${esc(l.unit || "")}</div>
-      <div class="prc"><span class="cap">Ціна</span>${fmt(l.price)}</div>
-      <div class="sum"><span class="cap">Сума</span>${fmt(l.amount)}</div></div>`;
+      <div class="prc"><span class="cap">Ціна, <span class="cur-sym">${CUR[cur] || cur}</span></span>${fmt(l.price)}</div>
+      <div class="sum"><span class="cap">Сума, <span class="cur-sym">${CUR[cur] || cur}</span></span>${fmt(l.amount)}</div></div>`;
   };
   const [stTxt, stC, stI] = STATUS[inv.status] || ["", "", "info"];
   const v = $("#view");
@@ -588,8 +595,10 @@ function renderReview() {
   <section class="card"><div class="row rh" style="gap:16px">
     <span class="ico ${stC}">${icon(stI)}</span>
     <div class="grow" style="min-width:min(100%,220px)"><h1 style="font-size:20px">${esc(inv.supplier_name || "Постачальник не визначений")}</h1>
-      <div class="mute small">ЄДРПОУ ${esc(inv.supplier_edrpou || "—")} · № ${esc(inv.number || "—")} · ${esc(inv.date || "без дати")} · ${inv.line_count} ${plural(inv.line_count, "рядок", "рядки", "рядків")}</div></div>
-    <div class="right rh-total"><div class="num" style="font-size:24px;font-weight:700">${money(inv.total, cur)}</div>${chip(inv.status)}</div></div>
+      <div class="mute small">ЄДРПОУ ${esc(inv.supplier_edrpou || "—")} · № ${esc(inv.number || "—")} · ${esc(inv.date || "без дати")} · ${inv.line_count} ${plural(inv.line_count, "рядок", "рядки", "рядків")}</div>
+      <div class="row gap-s" style="margin-top:10px"><span class="mute small">Валюта</span>
+        <div class="seg-ctl" id="cur-ctl" role="group" aria-label="Валюта накладної" ${done ? "" : 'data-tip="Суми в накладній не перераховуються — змінюється лише валюта документа"'}>${["UAH", "EUR", "USD"].map(c => `<button data-cur="${c}" aria-pressed="${cur === c}" ${done ? "disabled" : ""}>${CUR[c]} ${c}</button>`).join("")}</div></div></div>
+    <div class="right rh-total"><div class="num" id="cur-total" style="font-size:24px;font-weight:700">${money(inv.total, cur)}</div>${chip(inv.status)}</div></div>
     ${(inv.warnings || []).map(w => `<div class="notice warn">${icon("alert", "sm")}<div>${esc(w)}</div></div>`).join("")}
     ${inv.sync_error ? `<div class="notice crit">${icon("x-circle", "sm")}<div><b>Помилка передачі в облік.</b> ${esc(inv.sync_error)}</div></div>` : ""}
     ${inv.status === "confirmed" ? `<div class="notice good">${icon("check-circle", "sm")}<div>Накладну оприбутковано${inv.external_doc_id ? ` · документ ${esc(inv.external_doc_id)}` : ""}. <a href="#/stock">Переглянути залишки →</a></div></div>` : ""}
@@ -601,13 +610,24 @@ function renderReview() {
     <section class="card">
       <div class="summary">${n.auto ? `<span class="chip good">${icon("check-circle")}${n.auto} авто</span>` : ""}${n.suggested ? `<span class="chip warn">${icon("help")}${n.suggested} підказка</span>` : ""}${n.unmatched ? `<span class="chip crit">${icon("x-circle")}${n.unmatched} не знайдено</span>` : ""}
         <div class="grow"></div>${!done && issues && issues < inv.lines.length ? `<label class="row gap-s small" style="cursor:pointer"><input type="checkbox" id="only" ${onlyIssues ? "checked" : ""}> Лише ті, що потребують уваги (${issues})</label>` : ""}</div>
-      <div class="lines-wrap"><div class="lines-head"><span>#</span><span>Як у накладній</span><span>Товар у каталозі</span><span>К-сть</span><span>Ціна</span><span>Сума</span></div>
+      <div class="lines-wrap"><div class="lines-head"><span>#</span><span>Як у накладній</span><span>Товар у каталозі</span><span>К-сть</span><span>Ціна, <span class="cur-sym">${CUR[cur] || cur}</span></span><span>Сума, <span class="cur-sym">${CUR[cur] || cur}</span></span></div>
       <div id="lines">${inv.lines.map(lineHtml).join("") || empty("file", "Рядків не знайдено", "Спробуйте зробити чіткіше фото.")}</div></div>
       <div class="actionbar">
         ${!done && inv.status !== "sync_failed" ? `<button class="btn primary" id="confirm">${icon("check")}Підтвердити</button><button class="btn" id="confirm-new" data-tip="Невідомі рядки стануть новими товарами в каталозі">Підтвердити, невідомі → нові</button><button class="btn ghost danger" id="reject">Відхилити</button><span class="mute small grow right"><kbd>Ctrl</kbd>+<kbd>Enter</kbd></span>` : ""}
         ${inv.status === "sync_failed" ? `<button class="btn primary" id="retry">${icon("refresh")}Повторити передачу</button>` : ""}
       </div></section></div>`;
 
+  $$("#cur-ctl [data-cur]").forEach(b => b.onclick = async () => {
+    const next = b.dataset.cur;
+    if (next === CUR_INV.currency) return;
+    const prev = CUR_INV.currency;
+    CUR_INV.currency = next; applyCurrency();            // одразу показуємо, при помилці відкочуємо
+    try {
+      const upd = await api(`/api/invoices/${inv.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ currency: next }) });
+      CUR_INV = { ...CUR_INV, currency: upd.currency, warnings: upd.warnings };
+      toast(`Валюту накладної змінено на ${next}`, "good", 2500);
+    } catch (e) { CUR_INV.currency = prev; applyCurrency(); toast(e.message, "crit"); }
+  });
   $("#z-in").onclick = () => zoom(.5); $("#z-out").onclick = () => zoom(-.5);
   $("#pic").onclick = e => { const z = +e.target.style.getPropertyValue("--z"); e.target.style.setProperty("--z", z > 1 ? 1 : 2.2); e.target.style.cursor = z > 1 ? "zoom-in" : "zoom-out"; };
   fetch(`/api/invoices/${inv.id}/image`, { headers: { "X-API-Key": KEY } }).then(r => r.ok ? r.blob() : null).then(b => { if (b && $("#pic")) { blobUrl = URL.createObjectURL(b); $("#pic").src = blobUrl; } });
@@ -642,6 +662,12 @@ function renderReview() {
   $("#reject")?.addEventListener("click", async () => { if (!confirm("Відхилити цю накладну?")) return; await api(`/api/invoices/${inv.id}/reject`, { method: "POST" }); refreshBadge(); location.hash = "#/invoices"; });
   $("#retry")?.addEventListener("click", async () => { try { CUR_INV = await api(`/api/invoices/${inv.id}/retry`, { method: "POST" }); toast(CUR_INV.status === "confirmed" ? "Передано в облік" : "Знову не вдалося", CUR_INV.status === "confirmed" ? "good" : "crit"); renderReview(); } catch (e) { toast(e.message, "crit"); } });
 }
+function applyCurrency() {   // оновлюємо лише підписи: вибрані в рядках товари не губляться
+  const c = CUR_INV.currency;
+  $$(".cur-sym").forEach(e => { e.textContent = CUR[c] || c; });
+  $("#cur-total").textContent = money(CUR_INV.total, c);
+  $$("#cur-ctl [data-cur]").forEach(b => b.setAttribute("aria-pressed", b.dataset.cur === c));
+}
 function zoom(d) { const p = $("#pic"); const z = Math.min(3, Math.max(1, (+p.style.getPropertyValue("--z") || 1) + d)); p.style.setProperty("--z", z); p.style.cursor = z > 1 ? "zoom-out" : "zoom-in"; }
 document.addEventListener("keydown", e => { if ((e.ctrlKey || e.metaKey) && e.key === "Enter") $("#confirm")?.click(); });
 
@@ -669,7 +695,7 @@ async function pageStock() {
         : empty("check-circle", "Усе в нормі", "Дозамовляти поки нічого не потрібно.");
     } else {
       const rows = sortBy(stock.filter(s => !q || s.name.toLowerCase().includes(q)), "stock");
-      html = rows.length ? `<table class="tbl"><thead><tr>${th("stock", "name", "Товар")}${th("stock", "stock", "Залишок", "n")}${th("stock", "last_price", "Остання ціна", "n hide-m")}${th("stock", "value", "Вартість", "n")}</tr></thead><tbody>${rows.map(s => `<tr><td style="font-weight:550">${esc(s.name)}</td><td class="n">${fmt(s.stock)} ${esc(s.unit)}</td><td class="n hide-m">${fmt(s.last_price)}</td><td class="n">${fmt(s.value)}</td></tr>`).join("")}</tbody></table>` : empty("search", "Нічого не знайдено", "Змініть пошуковий запит.");
+      html = rows.length ? `<table class="tbl"><thead><tr>${th("stock", "name", "Товар")}${th("stock", "stock", "Залишок", "n")}${th("stock", "last_price", "Остання ціна", "n hide-m")}${th("stock", "value", "Вартість", "n")}</tr></thead><tbody>${rows.map(s => `<tr><td style="font-weight:550">${esc(s.name)}</td><td class="n">${fmt(s.stock)} ${esc(s.unit)}</td><td class="n hide-m">${s.last_price == null ? "—" : fmt(s.last_price) + " " + (CUR[s.currency] || "")}</td><td class="n">${s.value == null ? "—" : fmt(s.value) + " " + (CUR[s.currency] || "")}</td></tr>`).join("")}</tbody></table>` : empty("search", "Нічого не знайдено", "Змініть пошуковий запит.");
     }
     $("#st-table").innerHTML = html;
     $$("#st-table th.sortable").forEach(h => { const go = () => { const [k, d] = sort[stockTab === "alerts" ? "alerts" : "stock"]; sort[stockTab === "alerts" ? "alerts" : "stock"] = [h.dataset.s, k === h.dataset.s ? -d : 1]; draw(); }; h.onclick = go; h.onkeydown = e => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), go()); });
@@ -701,8 +727,8 @@ async function pageReports() {
   const err = r => r?.__err ? empty("alert", "Звіт недоступний", r.__err) : null;
   view.innerHTML = pageHead("Звіти", "Куди йдуть гроші й де постачальники піднімають ціни") + filters + `
   <section class="card"><div class="card-head"><div class="grow"><h2>Витрати по постачальниках</h2><p class="mute small">за ${repDays} днів · від більших до менших</p></div></div>${err(sp) || spendBars(sp)}</section>
-  <section class="card"><div class="card-head"><div class="grow"><h2>Зміни цін закупівлі</h2><p class="mute small">остання закупівля проти попередньої</p></div></div>${err(pc) || (pc.length ? `<div class="scroll-x"><table class="tbl"><thead><tr><th>Товар</th><th>Постачальник</th><th class="n">Було</th><th class="n">Стало</th><th class="n">Зміна</th></tr></thead><tbody>${pc.map(r => `<tr><td style="font-weight:550">${esc(r.product)}</td><td class="mute">${esc(r.supplier)}</td><td class="n">${fmt(r.previous_price)}</td><td class="n">${fmt(r.current_price)}</td><td class="n"><span class="chip ${r.change_pct > 0 ? "crit" : "good"}">${icon(r.change_pct > 0 ? "up" : "down")}${r.change_pct > 0 ? "+" : ""}${fmt(r.change_pct, 1)}%</span></td></tr>`).join("")}</tbody></table></div>` : empty("check-circle", "Помітних змін цін немає", `Жоден товар не змінився більш ніж на ${repPct}%.`))}</section>
-  <section class="card"><div class="card-head"><div class="grow"><h2>Товари без руху</h2><p class="mute small">є залишок, але немає продажів і списань за ${Math.max(repDays, 30)} днів — «заморожені» гроші</p></div></div>${err(dd) || (dd.length ? `<div class="scroll-x"><table class="tbl"><thead><tr><th>Товар</th><th class="n">Залишок</th><th class="n">Заморожено</th></tr></thead><tbody>${dd.map(r => `<tr><td style="font-weight:550">${esc(r.product)}</td><td class="n">${fmt(r.stock)} ${esc(r.unit)}</td><td class="n">${r.frozen_value == null ? "—" : money(r.frozen_value)}</td></tr>`).join("")}</tbody></table></div>` : empty("check-circle", "Усе рухається", "Товарів без руху немає."))}</section>`;
+  <section class="card"><div class="card-head"><div class="grow"><h2>Зміни цін закупівлі</h2><p class="mute small">остання закупівля проти попередньої</p></div></div>${err(pc) || (pc.length ? `<div class="scroll-x"><table class="tbl"><thead><tr><th>Товар</th><th>Постачальник</th><th class="n">Було</th><th class="n">Стало</th><th class="n">Зміна</th></tr></thead><tbody>${pc.map(r => `<tr><td style="font-weight:550">${esc(r.product)}</td><td class="mute">${esc(r.supplier)}</td><td class="n">${fmt(r.previous_price)} ${CUR[r.currency] || ""}</td><td class="n">${fmt(r.current_price)} ${CUR[r.currency] || ""}</td><td class="n"><span class="chip ${r.change_pct > 0 ? "crit" : "good"}">${icon(r.change_pct > 0 ? "up" : "down")}${r.change_pct > 0 ? "+" : ""}${fmt(r.change_pct, 1)}%</span></td></tr>`).join("")}</tbody></table></div>` : empty("check-circle", "Помітних змін цін немає", `Жоден товар не змінився більш ніж на ${repPct}%.`))}</section>
+  <section class="card"><div class="card-head"><div class="grow"><h2>Товари без руху</h2><p class="mute small">є залишок, але немає продажів і списань за ${Math.max(repDays, 30)} днів — «заморожені» гроші</p></div></div>${err(dd) || (dd.length ? `<div class="scroll-x"><table class="tbl"><thead><tr><th>Товар</th><th class="n">Залишок</th><th class="n">Заморожено</th></tr></thead><tbody>${dd.map(r => `<tr><td style="font-weight:550">${esc(r.product)}</td><td class="n">${fmt(r.stock)} ${esc(r.unit)}</td><td class="n">${r.frozen_value == null ? "—" : money(r.frozen_value, r.currency)}</td></tr>`).join("")}</tbody></table></div>` : empty("check-circle", "Усе рухається", "Товарів без руху немає."))}</section>`;
   $$("[data-d]").forEach(b => b.onclick = () => { repDays = +b.dataset.d; route(); });
   $("#pct").onchange = e => { repPct = +e.target.value; route(); };
 }

@@ -32,6 +32,8 @@ Rules:
   ("3 397 014 615"). Put the brand column into `brand`, and do NOT repeat it inside `name`. Columns like «Група» or
   «Застосовність» (vehicle model, category) are not part of the product name or code - ignore them unless they are the only
   description available.
+- `currency`: ISO code of the invoice currency. Look at symbols and headers (₴, грн → UAH; €, євро → EUR; $, дол. → USD,
+  e.g. a column header «Ціна, EUR»). If nothing is stated, use UAH.
 - date → ISO format YYYY-MM-DD."""
 
 def _line_schema() -> dict:
@@ -55,7 +57,7 @@ _INVOICE_PROPS = {
     "supplier_edrpou": nullable("string"),
     "number": nullable("string", "Invoice number"),
     "date": nullable("string", "YYYY-MM-DD"),
-    "currency": {"type": "string", "description": "ISO code, UAH if not stated"},
+    "currency": {"type": "string", "description": "UAH, EUR or USD (UAH if not stated)"},
     "total": nullable("number", "Grand total as printed (Разом / До сплати)"),
     "lines": {"type": "array", "items": _line_schema()},
 }

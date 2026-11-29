@@ -23,12 +23,23 @@ from ..forecast import compute_reorder
 from ..matching.normalize import is_code_like, normalize_code, parse_name
 from ..matching.ranker import ClaudeRanker
 from ..models import ADJUSTMENT, SALE, WRITEOFF, Invoice, Product, StockMovement
-from ..schemas import ConfirmIn, MovementIn, ProductIn
+from ..schemas import ConfirmIn, InvoicePatch, MovementIn, ProductIn
 from ..services import InvoiceService, NeedsDecision
+from ..services.invoices import set_invoice_currency
 from .serializers import invoice_to_dict, product_to_dict
 
 MAX_UPLOAD = 25 * 1024 * 1024
 log = logging.getLogger("warehouse")
+
+
+class _Unavailable:
+    """Розпізнавання недоступне (немає ключа): решта системи працює."""
+
+    def __init__(self, reason: str):
+        self.reason = reason
+
+    def extract(self, data, media_type):
+        raise ExtractionError(self.reason)
 
 
 def create_app(settings: Settings | None = None, extractor=None, ranker=None) -> FastAPI:
@@ -77,7 +88,7 @@ def create_app(settings: Settings | None = None, extractor=None, ranker=None) ->
             try:
                 app.state._extractor = build_extractor(cfg)
             except ExtractionError as exc:
-                raise HTTPException(503, str(exc)) from exc
+                app.state._extractor = _Unavailable(str(exc))   # підтвердження й перегляд працюють і без ключа; лише розпізнавання ні
         r = app.state._ranker
         if r is None and cfg.use_llm_ranker and cfg.anthropic_api_key and cfg.extractor == "claude":
             r = app.state._ranker = ClaudeRanker(cfg.anthropic_api_key, cfg.anthropic_model)
@@ -126,6 +137,15 @@ def create_app(settings: Settings | None = None, extractor=None, ranker=None) ->
     @app.get("/api/invoices/{invoice_id}", dependencies=auth)
     def get_invoice(invoice_id: int, session: Session = Depends(get_session)):
         return invoice_to_dict(_invoice_or_404(session, invoice_id))
+
+    @app.patch("/api/invoices/{invoice_id}", dependencies=auth)
+    def update_invoice(invoice_id: int, body: InvoicePatch, session: Session = Depends(get_session)):
+        try:
+            return invoice_to_dict(set_invoice_currency(session, invoice_id, body.currency))
+        except LookupError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
 
     @app.get("/api/invoices/{invoice_id}/image", dependencies=auth)
     def invoice_image(invoice_id: int, session: Session = Depends(get_session)):

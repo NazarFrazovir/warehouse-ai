@@ -77,6 +77,10 @@ class ProductIn(BaseModel):
     lead_time_days: int | None = None
 
 
+class InvoicePatch(BaseModel):
+    currency: str
+
+
 class ConfirmIn(BaseModel):
     # line_id -> product_id | "new" | "skip"
     decisions: dict[int, int | str] = Field(default_factory=dict)

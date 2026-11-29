@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from ..backends.base import BackendError, CatalogItem, InventoryBackend, ReceiptDoc, ReceiptLine
 from ..config import Settings
+from ..currency import CURRENCIES, normalize_currency
 from ..db import utcnow
 from ..extraction import InvoiceExtractor, prepare_image, validate_invoice
 from ..matching import ProductMatcher
@@ -83,6 +84,10 @@ class InvoiceService:
 
         extracted = self.extractor.extract(prepared, media_type)
         extracted, warnings, line_warnings = validate_invoice(extracted)
+        currency = normalize_currency(extracted.currency)
+        if currency is None:
+            warnings.append(f"Валюту «{extracted.currency}» не розпізнано — обрано UAH, перевірте й за потреби змініть")
+            currency = "UAH"
         if getattr(self.extractor, "is_demo", False):
             warnings.insert(0, "ДЕМО-РЕЖИМ: фото не розпізнавалось — показано вшиту демо-накладну. "
                                "Для реального розпізнавання задайте EXTRACTOR=claude та ANTHROPIC_API_KEY")
@@ -110,7 +115,7 @@ class InvoiceService:
             number=_clip(extracted.number, 64),
             doc_date=extracted.date,
             total=extracted.total,
-            currency=extracted.currency,
+            currency=currency,
             source=source,
             image_path=str(path),
             file_hash=file_hash,
@@ -316,6 +321,10 @@ class InvoiceService:
     def _push(self, inv: Invoice) -> None:
         receipt_lines: list[ReceiptLine] = []
         warnings = list(inv.warnings or [])
+        if self.backend.catalog_is_external and inv.currency != "UAH":
+            msg = f"Валюту документа ({inv.currency}) не передано в {self.backend.name} — перевірте її в створеному документі"
+            if msg not in warnings:
+                warnings.append(msg)
         for ln in inv.lines:
             if ln.resolution == "skipped" or ln.product_id is None:
                 continue
@@ -349,3 +358,18 @@ class InvoiceService:
             inv.status, inv.sync_error, inv.confirmed_at = "confirmed", None, utcnow()
         except BackendError as exc:
             inv.status, inv.sync_error = "sync_failed", str(exc)
+
+
+def set_invoice_currency(session: Session, invoice_id: int, currency: str) -> Invoice:
+    """Змінює валюту накладної (суми НЕ конвертуються — змінюється лише їхня підпис/валюта документа)."""
+    code = normalize_currency(currency)
+    if code not in CURRENCIES:
+        raise ValueError("Підтримуються валюти: UAH (₴), EUR (€), USD ($)")
+    inv = session.get(Invoice, invoice_id)
+    if inv is None:
+        raise LookupError(f"Накладної {invoice_id} не існує")
+    if inv.status in ("confirmed", "rejected"):
+        raise ValueError("Валюту підтвердженої або відхиленої накладної змінити не можна")
+    inv.currency = code
+    session.commit()
+    return inv

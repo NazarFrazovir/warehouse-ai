@@ -32,15 +32,16 @@ def _inv_date(inv: Invoice) -> date:
     return inv.doc_date or inv.created_at.date()
 
 
-def last_prices(session: Session) -> dict[int, float]:
-    latest: dict[int, tuple[date, int, float]] = {}
+def last_prices(session: Session) -> dict[int, tuple[float, str]]:
+    """Остання ціна закупівлі товару разом з валютою, в якій вона вказана."""
+    latest: dict[int, tuple[date, int, float, str]] = {}
     for ln, inv in _confirmed_lines(session):
         if ln.price is None:
             continue
         key = (_inv_date(inv), inv.id)
         if ln.product_id not in latest or key > latest[ln.product_id][:2]:
-            latest[ln.product_id] = (*key, ln.price)
-    return {pid: v[2] for pid, v in latest.items()}
+            latest[ln.product_id] = (*key, ln.price, inv.currency or "UAH")
+    return {pid: (v[2], v[3]) for pid, v in latest.items()}
 
 
 def stock_report(session: Session, backend: InventoryBackend) -> list[dict]:
@@ -49,52 +50,53 @@ def stock_report(session: Session, backend: InventoryBackend) -> list[dict]:
     rows = []
     for p in session.scalars(select(Product).where(Product.active.is_(True)).order_by(Product.name)):
         qty = stock.get(backend.id_of(p) or "", 0.0)
-        price = prices.get(p.id)
+        price, cur = prices.get(p.id, (None, None))
         rows.append(
             {
                 "product_id": p.id, "name": p.name, "unit": p.unit, "stock": round(qty, 3),
-                "last_price": price, "value": round(qty * price, 2) if price is not None else None,
+                "last_price": price, "currency": cur, "value": round(qty * price, 2) if price is not None else None,
             }
         )
     return rows
 
 
 def supplier_spend(session: Session, since: date | None = None, until: date | None = None) -> list[dict]:
-    agg: dict[int | None, dict] = defaultdict(lambda: {"invoices": set(), "amount": 0.0})
+    """Витрати по постачальниках. Валюти НЕ змішуються: один постачальник у двох валютах — два рядки."""
+    agg: dict[tuple[int | None, str], dict] = defaultdict(lambda: {"invoices": set(), "amount": 0.0})
     for ln, inv in _confirmed_lines(session):
         d = _inv_date(inv)
         if (since and d < since) or (until and d > until):
             continue
-        a = agg[inv.supplier_id]
+        a = agg[(inv.supplier_id, inv.currency or "UAH")]
         a["invoices"].add(inv.id)
         a["amount"] += _line_amount(ln)
     names = {s.id: s.name for s in session.scalars(select(Supplier))}
     out = [
-        {"supplier": names.get(sid, "—"), "invoices": len(a["invoices"]), "amount": round(a["amount"], 2)}
-        for sid, a in agg.items()
+        {"supplier": names.get(sid, "—"), "currency": cur, "invoices": len(a["invoices"]), "amount": round(a["amount"], 2)}
+        for (sid, cur), a in agg.items()
     ]
-    return sorted(out, key=lambda r: -r["amount"])
+    return sorted(out, key=lambda r: (r["currency"], -r["amount"]))
 
 
 def price_changes(session: Session, min_pct: float = 5.0) -> list[dict]:
     """Де постачальник підняв (або опустив) ціну відносно попередньої закупівлі."""
-    history: dict[int, list[tuple[date, int, float, int | None]]] = defaultdict(list)
+    history: dict[tuple[int, str], list[tuple[date, int, float, int | None]]] = defaultdict(list)
     for ln, inv in _confirmed_lines(session):
-        if ln.price:
-            history[ln.product_id].append((_inv_date(inv), inv.id, ln.price, inv.supplier_id))
+        if ln.price:  # ціни в різних валютах не порівнюємо: 100 € → 4000 ₴ не є «зростанням на 3900%»
+            history[(ln.product_id, inv.currency or "UAH")].append((_inv_date(inv), inv.id, ln.price, inv.supplier_id))
     names = {p.id: p.name for p in session.scalars(select(Product))}
     sup_names = {s.id: s.name for s in session.scalars(select(Supplier))}
     out = []
-    for pid, rows in history.items():
+    for (pid, currency), rows in history.items():
         rows.sort()
         if len(rows) < 2:
             continue
-        (_, _, prev, _), (d, _, cur, sup) = rows[-2], rows[-1]
-        pct = (cur - prev) / prev * 100
+        (_, _, prev, _), (d, _, now_price, sup) = rows[-2], rows[-1]
+        pct = (now_price - prev) / prev * 100
         if abs(pct) >= min_pct:
             out.append(
                 {"product": names.get(pid), "supplier": sup_names.get(sup, "—"), "date": d.isoformat(),
-                 "previous_price": prev, "current_price": cur, "change_pct": round(pct, 1)}
+                 "currency": currency, "previous_price": prev, "current_price": now_price, "change_pct": round(pct, 1)}
             )
     return sorted(out, key=lambda r: -abs(r["change_pct"]))
 
@@ -110,8 +112,8 @@ def dead_stock(session: Session, backend: InventoryBackend, days: int = 60) -> l
         bid = backend.id_of(p) or ""
         qty = stock.get(bid, 0.0)
         if qty > 0 and bid not in moved:
-            price = prices.get(p.id)
-            out.append({"product": p.name, "stock": qty, "unit": p.unit,
+            price, cur = prices.get(p.id, (None, None))
+            out.append({"product": p.name, "stock": qty, "unit": p.unit, "currency": cur,
                         "frozen_value": round(qty * price, 2) if price is not None else None})
     return sorted(out, key=lambda r: -(r["frozen_value"] or 0))
 
