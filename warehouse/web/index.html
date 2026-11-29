@@ -203,6 +203,12 @@
   .line .nm { font-weight:550; overflow-wrap:anywhere; } .line .meta { display:flex; gap:6px; flex-wrap:wrap; margin-top:5px; align-items:center; }
   .line .qty,.line .prc,.line .sum { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; padding-top:2px; }
   .line .sum { font-weight:650; } .line .cap { display:none; }
+  .factor { display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-top:8px; padding:8px 10px; border-radius:10px; background:var(--surface-2); font-size:14px; }
+  .f-input { width:84px; min-height:34px !important; padding:4px 8px !important; text-align:right; }
+  .f-input.need { border-color:var(--warn); box-shadow:0 0 0 3px color-mix(in srgb, var(--warn) 28%, transparent); }
+  .f-src { flex-basis:100%; }
+  .base-qty { font-weight:650; color:var(--accent-ink); font-size:13px; margin-top:2px; }
+  .base-qty:empty { display:none; }
   .line select { width:100%; } .line .find { margin-top:6px; width:100%; min-height:34px; padding:6px 10px; font-size:14px; }
   .lines-head { display:grid; grid-template-columns:34px minmax(150px,1.2fr) minmax(220px,1.3fr) 92px 92px 100px; gap:14px; padding:0 8px 8px; font-size:12px; text-transform:uppercase; letter-spacing:.05em; color:var(--ink2); font-weight:650; border-bottom:1px solid var(--grid); }
   .lines-head span:nth-child(n+4) { text-align:right; }
@@ -579,13 +585,13 @@ function renderReview() {
     const shown = !onlyIssues || done || l.match_status !== "auto" || l.warning;
     const meta = [l.brand ? `<span class="tag">бренд: ${esc(l.brand)}</span>` : "", (l.supplier_sku || l.article) ? `<span class="tag">код: ${esc([l.supplier_sku, l.article].filter(Boolean).join(" / "))}</span>` : ""].join("");
     const target = done ? `<div style="font-weight:550">${esc(l.product_name || (l.resolution === "skipped" ? "Пропущено" : "—"))}</div>${l.resolution ? `<div class="small mute">${{ accepted: "підтверджено", corrected: "виправлено вручну", new: "створено новий товар", skipped: "" }[l.resolution] || ""}</div>` : ""}`
-      : `<select class="pick" aria-label="Товар для рядка ${l.position}">${optionsFor(l)}</select><input type="search" class="find" placeholder="Знайти інший: назва, бренд або артикул" aria-label="Пошук товару">`;
-    return `<div class="line s-${l.match_status}" data-line="${l.id}" ${shown ? "" : "hidden"}>
+      : `<select class="pick" aria-label="Товар для рядка ${l.position}">${optionsFor(l)}</select><input type="search" class="find" placeholder="Знайти інший: назва, бренд або артикул" aria-label="Пошук товару"><div class="factor" hidden></div>`;
+    return `<div class="line s-${l.match_status}" data-line="${l.id}" data-qty="${l.qty}" ${shown ? "" : "hidden"}>
       <div class="idx">${l.position}</div>
       <div class="nm-box"><div class="nm">${esc(l.raw_name)}</div><div class="meta">${meta}${chip(l.match_status)}<span class="conf" data-tip="Впевненість зіставлення${l.match_method ? " (" + esc(l.match_method) + ")" : ""}"><span class="meter ${l.match_status === "auto" ? "good" : l.match_status === "suggested" ? "warn" : "crit"}" style="--c:var(--${l.match_status === "auto" ? "good" : l.match_status === "suggested" ? "warn" : "crit"});--w:${Math.round(l.match_confidence * 100)}%"></span>${Math.round(l.match_confidence * 100)}%</span></div>
         ${l.warning ? `<div class="notice warn" style="margin-top:8px">${icon("alert", "sm")}<div class="small">${esc(l.warning)}</div></div>` : ""}</div>
       <div class="pick-box">${target}</div>
-      <div class="qty"><span class="cap">К-сть</span>${fmt(l.qty, 3)} ${esc(l.unit || "")}</div>
+      <div class="qty"><span class="cap">К-сть</span>${fmt(l.qty, 3)} ${esc(l.unit || "")}${done && l.unit_factor && l.unit_factor !== 1 && l.product_unit ? `<div class="base-qty">→ ${fmt(l.base_qty, 3)} ${esc(l.product_unit)}</div>` : '<div class="base-qty"></div>'}</div>
       <div class="prc"><span class="cap">Ціна, <span class="cur-sym">${CUR[cur] || cur}</span></span>${fmt(l.price)}</div>
       <div class="sum"><span class="cap">Сума, <span class="cur-sym">${CUR[cur] || cur}</span></span>${fmt(l.amount)}</div></div>`;
   };
@@ -634,33 +640,78 @@ function renderReview() {
   $("#only")?.addEventListener("change", e => { onlyIssues = e.target.checked; renderReview(); });
 
   $$(".line", v).forEach(row => {
+    const sel = $(".pick", row); if (!sel) return;
+    const l = inv.lines.find(x => String(x.id) === row.dataset.line);
+    if (l?.product_id) renderFactor(row, { factor: l.unit_factor, source: l.factor_source, needed: l.factor_needed, unit: l.unit, product_unit: l.product_unit });
+    sel.onchange = () => refreshFactor(row, inv.id);                    // інший товар → інша одиниця обліку → інше фасування
+  });
+  $$(".line", v).forEach(row => {
     const inp = $(".find", row), sel = $(".pick", row); if (!inp) return;
     let h; inp.oninput = () => { clearTimeout(h); h = setTimeout(async () => {
       if (inp.value.trim().length < 2) return;
       const found = await api("/api/products?q=" + encodeURIComponent(inp.value));
       found.forEach(p => { if (![...sel.options].some(o => o.value == p.id)) sel.add(new Option(`${p.name}${p.brand ? " · " + p.brand : ""}`, p.id), 1); });
-      if (found[0]) sel.value = found[0].id; else toast("Такого товару в каталозі немає — оберіть «Створити новий»");
+      if (found[0]) { sel.value = found[0].id; refreshFactor(row, inv.id); } else toast("Такого товару в каталозі немає — оберіть «Створити новий»");
     }, 300); };
   });
 
   const send = async createMissing => {
-    const decisions = {};
-    $$(".line", v).forEach(r => { const val = $(".pick", r)?.value; if (val) decisions[r.dataset.line] = val === "new" || val === "skip" ? val : Number(val); });
+    const decisions = {}, factors = {}, missing = [];
+    $$(".line", v).forEach(r => {
+      const val = $(".pick", r)?.value; if (val) decisions[r.dataset.line] = val === "new" || val === "skip" ? val : Number(val);
+      const d = decisions[r.dataset.line], box = $(".factor", r);
+      if (!box || box.hidden || typeof d !== "number") return;               // «новий»/«пропустити»/без товару — фасування не потрібне
+      const f = parseFloat(($(".f-input", r).value || "").replace(",", "."));
+      if (f > 0) factors[r.dataset.line] = f; else if (r.dataset.fneeded) missing.push(r);
+    });
+    if (missing.length) {                                                    // не відправляємо: помилка тут псує залишок
+      toast(`Вкажіть фасування для ${missing.length} ${plural(missing.length, "рядка", "рядків", "рядків")}: скільки штук в одному ящику/упаковці`, "crit", 7000);
+      missing.forEach(r => { r.classList.add("flash"); r.hidden = false; });
+      missing[0].scrollIntoView({ behavior: "smooth", block: "center" }); $(".f-input", missing[0]).focus(); return;
+    }
     $$(".actionbar .btn").forEach(b => b.disabled = true);
     try {
-      CUR_INV = await api(`/api/invoices/${inv.id}/confirm`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ decisions, create_missing: createMissing }) });
+      CUR_INV = await api(`/api/invoices/${inv.id}/confirm`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ decisions, create_missing: createMissing, factors }) });
       toast(CUR_INV.status === "confirmed" ? "Накладну оприбутковано" : "Збережено, але передати в облік не вдалося", CUR_INV.status === "confirmed" ? "good" : "crit"); refreshBadge(); renderReview();
     } catch (e) {
       $$(".actionbar .btn").forEach(b => b.disabled = false);
-      if (e.status === 409) { toast(`Оберіть товар для ${e.body.line_ids.length} ${plural(e.body.line_ids.length, "рядка", "рядків", "рядків")} або натисніть «невідомі → нові»`, "crit", 7000);
-        e.body.line_ids.forEach(i => { const r = $(`.line[data-line="${i}"]`); r?.classList.add("flash"); r?.hidden && (r.hidden = false); }); $(`.line.flash`)?.scrollIntoView({ behavior: "smooth", block: "center" }); }
-      else toast(e.message, "crit", 8000);
+      if (e.status === 409) {
+        const ids = [...(e.body.line_ids || []), ...(e.body.factor_line_ids || [])];
+        toast(e.body.line_ids?.length ? `Оберіть товар для ${e.body.line_ids.length} ${plural(e.body.line_ids.length, "рядка", "рядків", "рядків")} або натисніть «невідомі → нові»` : "Вкажіть фасування (скільки штук в ящику/упаковці)", "crit", 7000);
+        ids.forEach(i => { const r = $(`.line[data-line="${i}"]`); r?.classList.add("flash"); r?.hidden && (r.hidden = false); });
+        $(`.line.flash`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+      } else toast(e.message, "crit", 8000);
     }
   };
   $("#confirm")?.addEventListener("click", () => send(false));
   $("#confirm-new")?.addEventListener("click", () => send(true));
   $("#reject")?.addEventListener("click", async () => { if (!confirm("Відхилити цю накладну?")) return; await api(`/api/invoices/${inv.id}/reject`, { method: "POST" }); refreshBadge(); location.hash = "#/invoices"; });
   $("#retry")?.addEventListener("click", async () => { try { CUR_INV = await api(`/api/invoices/${inv.id}/retry`, { method: "POST" }); toast(CUR_INV.status === "confirmed" ? "Передано в облік" : "Знову не вдалося", CUR_INV.status === "confirmed" ? "good" : "crit"); renderReview(); } catch (e) { toast(e.message, "crit"); } });
+}
+const FSRC = { std: "стандартний перерахунок", learned: "запам'ятовано для цього постачальника", other_supplier: "відомо в іншого постачальника — підтвердіть",
+  extracted: "прочитано з накладної — перевірте", manual: "вказано вручну" };
+function renderFactor(row, info) {                       // «1 ящ = [12] шт» + живий перерахунок кількості
+  const box = $(".factor", row), baseEl = $(".base-qty", row), qty = Number(row.dataset.qty);
+  const show = !!info && (info.needed || (info.factor != null && info.factor !== 1));
+  row.dataset.fneeded = show && info.needed ? "1" : "";
+  box.hidden = !show;
+  if (!show) { baseEl.textContent = ""; return; }
+  box.innerHTML = `<span>1 ${esc(info.unit)} =</span><input type="text" inputmode="decimal" class="f-input" value="${info.factor ?? ""}" placeholder="?" aria-label="Скільки ${esc(info.product_unit)} в одній ${esc(info.unit)}"><span>${esc(info.product_unit)}</span><span class="small mute f-src">${esc(FSRC[info.source] || "вкажіть фасування")}</span>`;
+  const inp = $(".f-input", box);
+  const src = $(".f-src", box);
+  const upd = () => {
+    const f = parseFloat(inp.value.replace(",", "."));
+    baseEl.textContent = f > 0 ? `→ ${fmt(qty * f, 3)} ${info.product_unit}` : "";
+    inp.classList.toggle("need", !(f > 0));
+    src.textContent = !(f > 0) ? "вкажіть фасування" : (info.factor === f ? (FSRC[info.source] || "вказано вручну") : "вказано вручну");
+    if (f > 0) row.classList.remove("flash");
+  };
+  inp.oninput = upd; upd();
+}
+async function refreshFactor(row, invId) {
+  const pid = Number($(".pick", row).value);
+  if (!pid) return renderFactor(row, null);
+  try { renderFactor(row, await api(`/api/invoices/${invId}/lines/${row.dataset.line}/factor?product_id=${pid}`)); } catch { renderFactor(row, null); }
 }
 function applyCurrency() {   // оновлюємо лише підписи: вибрані в рядках товари не губляться
   const c = CUR_INV.currency;

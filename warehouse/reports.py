@@ -28,6 +28,11 @@ def _line_amount(ln: InvoiceLine) -> float:
     return ln.amount if ln.amount is not None else (ln.qty * ln.price if ln.price is not None else 0.0)
 
 
+def _base_price(ln: InvoiceLine) -> float | None:
+    """Ціна за одиницю ОБЛІКУ (а не за ящик з накладної), щоб закупівлі в ящиках і в штуках були порівнянні."""
+    return None if ln.price is None else ln.price / (ln.unit_factor or 1.0)
+
+
 def _inv_date(inv: Invoice) -> date:
     return inv.doc_date or inv.created_at.date()
 
@@ -40,7 +45,7 @@ def last_prices(session: Session) -> dict[int, tuple[float, str]]:
             continue
         key = (_inv_date(inv), inv.id)
         if ln.product_id not in latest or key > latest[ln.product_id][:2]:
-            latest[ln.product_id] = (*key, ln.price, inv.currency or "UAH")
+            latest[ln.product_id] = (*key, _base_price(ln), inv.currency or "UAH")
     return {pid: (v[2], v[3]) for pid, v in latest.items()}
 
 
@@ -83,7 +88,7 @@ def price_changes(session: Session, min_pct: float = 5.0) -> list[dict]:
     history: dict[tuple[int, str], list[tuple[date, int, float, int | None]]] = defaultdict(list)
     for ln, inv in _confirmed_lines(session):
         if ln.price:  # ціни в різних валютах не порівнюємо: 100 € → 4000 ₴ не є «зростанням на 3900%»
-            history[(ln.product_id, inv.currency or "UAH")].append((_inv_date(inv), inv.id, ln.price, inv.supplier_id))
+            history[(ln.product_id, inv.currency or "UAH")].append((_inv_date(inv), inv.id, _base_price(ln), inv.supplier_id))
     names = {p.id: p.name for p in session.scalars(select(Product))}
     sup_names = {s.id: s.name for s in session.scalars(select(Supplier))}
     out = []

@@ -53,6 +53,7 @@ class _Indexed:
     parsed: Parsed
     brand_tokens: list[str]
     code: str            # нормалізований артикул ("" якщо немає)
+    unit: str = "шт"
 
 
 def token_sim(a: str, b: str) -> float:
@@ -148,7 +149,7 @@ class ProductMatcher:
 
         products = session.scalars(select(Product).where(Product.active.is_(True))).all()
         self.items = {
-            p.id: _Indexed(p.id, p.name, parse_name(compose_name(p.name, p.brand)), _brand_tokens(p.brand), normalize_code(p.sku))
+            p.id: _Indexed(p.id, p.name, parse_name(compose_name(p.name, p.brand)), _brand_tokens(p.brand), normalize_code(p.sku), p.unit)
             for p in products
         }
         self.by_barcode = {p.barcode: p.id for p in products if p.barcode}
@@ -223,7 +224,7 @@ class ProductMatcher:
     # ------------------------------------------------------------------
     def _exact(self, pid: int, conf: float, method: str) -> MatchResult:
         it = self.items[pid]
-        return MatchResult(pid, conf, method, "auto", [{"product_id": pid, "name": it.name, "score": conf}])
+        return MatchResult(pid, conf, method, "auto", [{"product_id": pid, "name": it.name, "unit": it.unit, "score": conf}])
 
     def _code_result(self, ids: list[int], q: Parsed, q_brand: list[str], method: str, base: float) -> MatchResult | None:
         """Збіг за артикулом. Один і той самий номер у різних виробників — різні товари, тож бренд вирішує.
@@ -243,7 +244,7 @@ class ProductMatcher:
             return _token_score(q.tokens, self.items[i].parsed.tokens)
 
         cands = sorted(pool, key=sim, reverse=True)
-        candidates = [{"product_id": i, "name": self.items[i].name, "score": round(max(sim(i), 0.0), 3)} for i in cands[:5]]
+        candidates = [{"product_id": i, "name": self.items[i].name, "unit": self.items[i].unit, "score": round(max(sim(i), 0.0), 3)} for i in cands[:5]]
         if len(pool) > 1:  # один номер, кілька товарів, бренд не допоміг — питаємо людину
             return self._decide(cands[0], 0.70, candidates, method)
 
@@ -277,7 +278,7 @@ class ProductMatcher:
         scored.sort(reverse=True)
 
         candidates = [
-            {"product_id": pid, "name": self.items[pid].name, "score": round(s, 3)} for s, pid in scored[:5]
+            {"product_id": pid, "name": self.items[pid].name, "unit": self.items[pid].unit, "score": round(s, 3)} for s, pid in scored[:5]
         ]
         if not scored:
             result = MatchResult(None, 0.0, None, "unmatched", [])

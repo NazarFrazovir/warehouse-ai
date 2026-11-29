@@ -25,7 +25,9 @@ Rules:
 - `price` is the unit price as printed; `amount` is the line total as printed. Do not compute them yourself.
 - `supplier_*` is the party that SELLS/ships the goods (постачальник/продавець), not the buyer (покупець/одержувач).
 - `supplier_edrpou`: the supplier's ЄДРПОУ (8 digits) or ІПН/РНОКПП if that is all that is shown.
-- `unit`: the printed unit (шт, кг, л, уп, ящ ...).
+- `unit`: the printed unit (шт, кг, л, уп, ящ ...). Keep it exactly as printed; do not convert quantities.
+- `pack_qty`: ONLY if the document itself states how many pieces are in one package/box (e.g. «ящ 12 шт», «уп. 6×0,5л»,
+  a column «Кількість в упаковці»). Never guess it; use null when not printed.
 - Codes and brand: tables often have separate columns such as «Код», «Артикул», «Бренд/Виробник». Put the code of the row
   into `supplier_sku` (the column named Код / Арт. / Номер) and, if there is a SECOND code column (e.g. both the supplier's code
   and the manufacturer's article), put the manufacturer's number into `article`. Keep digits, dots and spaces exactly as printed
@@ -44,6 +46,7 @@ def _line_schema() -> dict:
         "brand": nullable("string", "Brand/manufacturer column (Бренд, Виробник)"),
         "barcode": nullable("string"),
         "unit": nullable("string"),
+        "pack_qty": nullable("number", "Items per package if printed, e.g. 12 for «ящ (12 шт)» or «уп. 6×0.5л»; null if not stated"),
         "quantity": {"type": "number"},
         "price": nullable("number", "Unit price as printed"),
         "amount": nullable("number", "Line total as printed"),

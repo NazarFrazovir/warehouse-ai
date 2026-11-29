@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 
-from sqlalchemy import JSON, Date, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint, event
+from sqlalchemy import JSON, Boolean, Date, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint, event
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .db import Base, utcnow
@@ -59,6 +59,20 @@ class ProductAlias(Base):
     times_confirmed: Mapped[int] = mapped_column(Integer, default=1)
 
     product: Mapped[Product] = relationship(back_populates="aliases")
+
+
+class UnitFactor(Base):
+    """Запам'ятоване фасування: у цього постачальника 1 «ящ» цього товару = 12 «шт»."""
+
+    __tablename__ = "unit_factors"
+    __table_args__ = (UniqueConstraint("product_id", "supplier_id", "unit_norm", name="uq_unit_factor"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    product_id: Mapped[int] = mapped_column(ForeignKey("products.id"), index=True)
+    supplier_id: Mapped[int | None] = mapped_column(ForeignKey("suppliers.id"))
+    unit_norm: Mapped[str] = mapped_column(String(16))
+    factor: Mapped[float] = mapped_column(Float)
+    times_confirmed: Mapped[int] = mapped_column(Integer, default=1)
 
 
 class StockMovement(Base):
@@ -121,6 +135,12 @@ class InvoiceLine(Base):
     price: Mapped[float | None] = mapped_column(Float)
     amount: Mapped[float | None] = mapped_column(Float)
     vat_rate: Mapped[float | None] = mapped_column(Float)
+
+    # фасування: рядок зберігається «як надруковано», а в облік іде qty × unit_factor (в одиницях товару)
+    pack_qty: Mapped[float | None] = mapped_column(Float)            # прочитано з накладної («ящ 12 шт»)
+    unit_factor: Mapped[float | None] = mapped_column(Float)         # скільки одиниць обліку в 1 одиниці накладної
+    factor_source: Mapped[str | None] = mapped_column(String(16))    # std | learned | other_supplier | extracted | manual
+    factor_needed: Mapped[bool | None] = mapped_column(Boolean)      # потрібне підтвердження людини
 
     # результат зіставлення (не змінюється після розпізнавання)
     suggested_product_id: Mapped[int | None] = mapped_column(ForeignKey("products.id"))

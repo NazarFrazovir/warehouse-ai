@@ -98,7 +98,7 @@ def test_unit_mismatch_warns(session, settings, invoice_payload):
     add_products(session, "Молоко Галичина 2,5% 0,9л", unit="кг")  # накладна каже «шт»
     svc = make_service(session, settings, invoice_payload)
     inv = svc.ingest(tiny_jpeg())
-    assert "Одиниця" in inv.lines[0].warning
+    assert "вкажіть, скільки кг в 1 шт" in inv.lines[0].warning   # шт → кг: потрібне фасування
 
 
 def test_pieces_vs_litres_is_not_a_warning(session, settings, invoice_payload):

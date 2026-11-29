@@ -25,12 +25,13 @@ class ExtractedLine(BaseModel):
     brand: str | None = None          # бренд/виробник, якщо винесено в окрему колонку
     barcode: str | None = None
     unit: str | None = None
+    pack_qty: float | None = None     # скільки штук в одній упаковці/ящику, якщо це надруковано
     quantity: float
     price: float | None = None
     amount: float | None = None
     vat_rate: float | None = None
 
-    _num = field_validator("quantity", "price", "amount", "vat_rate", mode="before")(_to_float)
+    _num = field_validator("quantity", "price", "amount", "vat_rate", "pack_qty", mode="before")(_to_float)
 
 
 class ExtractedInvoice(BaseModel):
@@ -84,4 +85,6 @@ class InvoicePatch(BaseModel):
 class ConfirmIn(BaseModel):
     # line_id -> product_id | "new" | "skip"
     decisions: dict[int, int | str] = Field(default_factory=dict)
+    # line_id -> скільки одиниць обліку в 1 одиниці накладної (1 ящ = 12 шт → 12)
+    factors: dict[int, float] = Field(default_factory=dict)
     create_missing: bool = False

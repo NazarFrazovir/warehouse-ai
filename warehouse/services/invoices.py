@@ -19,6 +19,8 @@ from ..matching import ProductMatcher
 from ..matching.matcher import Ranker
 from ..matching.normalize import compose_name, parse_name
 from ..models import Invoice, InvoiceLine, Product, ProductAlias, Supplier
+from ..units import norm_unit, pack_warning
+from .factors import learn_factor, resolve_factor
 
 EXT = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp", "image/gif": ".gif", "application/pdf": ".pdf"}
 
@@ -30,31 +32,10 @@ def _clip(value: str | None, n: int) -> str | None:
 class NeedsDecision(Exception):
     """Є рядки без товару — користувач має обрати: товар зі списку, «новий» або «пропустити»."""
 
-    def __init__(self, line_ids: list[int]):
-        super().__init__(f"Потрібне рішення для рядків: {line_ids}")
-        self.line_ids = line_ids
-
-
-_COUNT = {"шт", "уп", "пач", "пак", "ящ", "бут", "пл", "пляш", "пара", "рул", "кор", "блок", "комплект", "компл"}
-_WEIGHT = {"кг", "г", "гр", "т"}
-_VOLUME = {"л", "мл"}
-
-
-def _unit_family(u: str | None) -> str | None:
-    """Групи одиниць. Попереджаємо лише про принципову розбіжність (шт ↔ кг), а не про «шт» проти «л»:
-    молоко 0,9 л у накладній — це штуки, і така розбіжність у житті буденна."""
-    u = (u or "").lower().strip(" .")
-    for name, group in (("count", _COUNT), ("weight", _WEIGHT), ("volume", _VOLUME)):
-        if u in group:
-            return name
-    return None
-
-
-def _units_conflict(a: str | None, b: str | None) -> bool:
-    fa, fb = _unit_family(a), _unit_family(b)
-    if fa is None or fb is None or fa == fb:
-        return False
-    return {fa, fb} != {"count", "volume"}  # шт ↔ л вважаємо нормою (фасована рідина)
+    def __init__(self, line_ids: list[int], factor_line_ids: list[int] | None = None):
+        self.line_ids = line_ids                          # рядки без товару
+        self.factor_line_ids = factor_line_ids or []      # рядки, де потрібно вказати фасування
+        super().__init__(f"Потрібне рішення для рядків: {line_ids + self.factor_line_ids}")
 
 
 class InvoiceService:
@@ -138,10 +119,12 @@ class InvoiceService:
                 article=ln.article,
             )
             warn = line_warnings.get(i)
+            fr = None
             if res.product_id:
-                p_unit = self.s.get(Product, res.product_id).unit
-                if _units_conflict(ln.unit, p_unit):
-                    u_warn = f"Одиниця в накладній «{ln.unit}», у каталозі «{p_unit}» — перевірте фасування"
+                prod = self.s.get(Product, res.product_id)
+                fr = resolve_factor(self.s, ln.unit, prod, supplier.id if supplier else None, ln.pack_qty)
+                if fr.needed:
+                    u_warn = pack_warning(ln.unit, prod.unit, fr)
                     warn = f"{warn}; {u_warn}" if warn else u_warn
             if res.status != "auto" or warn:
                 all_auto = False
@@ -158,6 +141,10 @@ class InvoiceService:
                     price=ln.price,
                     amount=ln.amount,
                     vat_rate=ln.vat_rate,
+                    pack_qty=ln.pack_qty,
+                    unit_factor=fr.factor if fr else None,
+                    factor_source=fr.source if fr else None,
+                    factor_needed=bool(fr and fr.needed),
                     suggested_product_id=res.product_id,
                     product_id=res.product_id,
                     match_confidence=round(res.confidence, 3),
@@ -174,7 +161,8 @@ class InvoiceService:
         return inv
 
     # ------------------------------------------------------------------ 2. підтвердження
-    def confirm(self, invoice_id: int, decisions: dict | None = None, *, create_missing: bool = False) -> Invoice:
+    def confirm(self, invoice_id: int, decisions: dict | None = None, *, create_missing: bool = False,
+                factors: dict | None = None) -> Invoice:
         inv = self._get(invoice_id)
         if inv.status == "confirmed":
             return inv  # ідемпотентно
@@ -183,15 +171,19 @@ class InvoiceService:
 
         if inv.status != "sync_failed":  # повторна відправка не перераховує рішення
             decided = self._normalize_decisions(decisions or {})
+            fvals = self._normalize_factors(factors or {})
             unresolved = [
                 ln.id for ln in inv.lines
                 if decided.get(ln.id) is None and ln.product_id is None and not create_missing
             ]
-            if unresolved:
-                raise NeedsDecision(unresolved)
+            need_factor = self._lines_missing_factor(inv, decided, fvals, create_missing)
+            if unresolved or need_factor:          # нічого не змінено — можна безпечно повторити з рішеннями
+                raise NeedsDecision(unresolved, need_factor)
             self._apply_decisions(inv, decided, create_missing)
+            self._apply_factors(inv, fvals)
             self._ensure_supplier(inv)
             self._learn(inv)
+            self._learn_factors(inv)
         self._push(inv)
         self.s.commit()
         return inv
@@ -216,6 +208,61 @@ class InvoiceService:
         if inv is None:
             raise LookupError(f"Накладної {invoice_id} не існує")
         return inv
+
+    @staticmethod
+    def _normalize_factors(raw: dict) -> dict[int, float]:
+        out: dict[int, float] = {}
+        for k, v in raw.items():
+            try:
+                f = float(v)
+            except (TypeError, ValueError):
+                raise ValueError(f"Некоректне фасування для рядка {k}: {v!r}") from None
+            if not (0 < f <= 1_000_000):
+                raise ValueError(f"Фасування для рядка {k} має бути додатним числом (отримано {v!r})")
+            out[int(k)] = f
+        return out
+
+    def _final_product(self, ln: InvoiceLine, decided: dict, create_missing: bool) -> Product | None:
+        """Який товар отримає рядок після підтвердження (без змін у базі). Новий/пропущений → None."""
+        d = decided.get(ln.id)
+        if d in ("new", "skip"):
+            return None
+        pid = d if isinstance(d, int) else ln.product_id
+        if pid is None:
+            return None            # без рішення: «новий» (create_missing) або вже відхилено перевіркою вище
+        return self.s.get(Product, pid)
+
+    def _lines_missing_factor(self, inv: Invoice, decided: dict, fvals: dict[int, float], create_missing: bool) -> list[int]:
+        missing = []
+        for ln in inv.lines:
+            prod = self._final_product(ln, decided, create_missing)
+            if prod is None or ln.id in fvals:
+                continue
+            if resolve_factor(self.s, ln.unit, prod, inv.supplier_id, ln.pack_qty).needed:
+                missing.append(ln.id)
+        return missing
+
+    def _apply_factors(self, inv: Invoice, fvals: dict[int, float]) -> None:
+        for ln in inv.lines:
+            if ln.product_id is None:
+                continue
+            prod = self.s.get(Product, ln.product_id)
+            fr = resolve_factor(self.s, ln.unit, prod, inv.supplier_id, ln.pack_qty)
+            if ln.id in fvals:
+                ln.unit_factor, ln.factor_source = fvals[ln.id], "manual"
+            else:
+                ln.unit_factor, ln.factor_source = (fr.factor if fr.factor is not None else 1.0), fr.source
+            ln.factor_needed = False
+
+    def _learn_factors(self, inv: Invoice) -> None:
+        """Підтверджене фасування запам'ятовується: наступна накладна від цього постачальника — без питань."""
+        for ln in inv.lines:
+            if ln.product_id is None or ln.factor_source in (None, "std") or not ln.unit:
+                continue
+            prod = self.s.get(Product, ln.product_id)
+            if norm_unit(ln.unit) != norm_unit(prod.unit):
+                learn_factor(self.s, prod.id, inv.supplier_id, ln.unit, ln.unit_factor)
+        self.s.flush()
 
     @staticmethod
     def _normalize_decisions(raw: dict) -> dict[int, int | str]:
@@ -328,13 +375,16 @@ class InvoiceService:
         for ln in inv.lines:
             if ln.resolution == "skipped" or ln.product_id is None:
                 continue
-            bid = self.backend.id_of(self.s.get(Product, ln.product_id))
+            product = self.s.get(Product, ln.product_id)
+            bid = self.backend.id_of(product)
             if not bid:
                 msg = f"Рядок {ln.position} «{ln.raw_name}» не передано в {self.backend.name}: товару немає в зовнішній системі"
                 if msg not in warnings:
                     warnings.append(msg)
                 continue
-            receipt_lines.append(ReceiptLine(bid, ln.qty, ln.price, ln.amount, ln.unit))
+            factor = ln.unit_factor or 1.0        # у приході — в одиницях товару: 2 ящ × 12 = 24 шт, ціна за штуку
+            receipt_lines.append(ReceiptLine(
+                bid, round(ln.qty * factor, 6), None if ln.price is None else round(ln.price / factor, 6), ln.amount, product.unit))
         inv.warnings = warnings
 
         if not receipt_lines:  # нічого оприбутковувати (усе пропущено) — не помилка синхронізації
@@ -373,3 +423,17 @@ def set_invoice_currency(session: Session, invoice_id: int, currency: str) -> In
     inv.currency = code
     session.commit()
     return inv
+
+
+def describe_line_factor(session: Session, invoice_id: int, line_id: int, product_id: int) -> dict:
+    """Для інтерфейсу: як перераховується рядок, якщо обрати цей товар (єдине джерело логіки — тут, а не в JS)."""
+    inv = session.get(Invoice, invoice_id)
+    line = session.get(InvoiceLine, line_id)
+    prod = session.get(Product, product_id)
+    if inv is None or line is None or line.invoice_id != inv.id:
+        raise LookupError("Рядок накладної не знайдено")
+    if prod is None:
+        raise LookupError("Товару не знайдено")
+    fr = resolve_factor(session, line.unit, prod, inv.supplier_id, line.pack_qty)
+    return {"factor": fr.factor, "source": fr.source, "needed": fr.needed, "unit": line.unit, "product_unit": prod.unit,
+            "warning": pack_warning(line.unit, prod.unit, fr) if fr.needed else None}

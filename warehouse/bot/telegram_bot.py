@@ -205,6 +205,8 @@ class WarehouseBot:
         try:
             inv = await asyncio.to_thread(work)
         except NeedsDecision as exc:
+            if exc.factor_line_ids and not exc.line_ids:
+                return await q.answer(f"У {len(exc.factor_line_ids)} рядк. потрібно вказати фасування (ящик → штуки) — відкрийте панель", show_alert=True)
             return await q.answer(f"{len(exc.line_ids)} рядк. без товару — натисніть «Невідомі → нові» або відкрийте панель", show_alert=True)
         except (LookupError, ValueError, BackendError) as exc:
             return await q.answer(str(exc)[:190], show_alert=True)

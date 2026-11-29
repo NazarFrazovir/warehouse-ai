@@ -20,6 +20,10 @@ def line_to_dict(ln: InvoiceLine) -> dict:
         "match_status": ln.match_status, "match_confidence": ln.match_confidence, "match_method": ln.match_method,
         "candidates": ln.candidates or [],
         "product_id": ln.product_id, "product_name": ln.product.name if ln.product else None,
+        "product_unit": ln.product.unit if ln.product else None,
+        "pack_qty": ln.pack_qty, "unit_factor": ln.unit_factor, "factor_source": ln.factor_source,
+        "factor_needed": bool(ln.factor_needed),
+        "base_qty": round(ln.qty * (ln.unit_factor or 1.0), 6),
         "resolution": ln.resolution, "warning": ln.warning,
     }
 

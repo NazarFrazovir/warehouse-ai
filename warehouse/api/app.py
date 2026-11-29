@@ -25,7 +25,7 @@ from ..matching.ranker import ClaudeRanker
 from ..models import ADJUSTMENT, SALE, WRITEOFF, Invoice, Product, StockMovement
 from ..schemas import ConfirmIn, InvoicePatch, MovementIn, ProductIn
 from ..services import InvoiceService, NeedsDecision
-from ..services.invoices import set_invoice_currency
+from ..services.invoices import describe_line_factor, set_invoice_currency
 from .serializers import invoice_to_dict, product_to_dict
 
 MAX_UPLOAD = 25 * 1024 * 1024
@@ -147,6 +147,13 @@ def create_app(settings: Settings | None = None, extractor=None, ranker=None) ->
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
 
+    @app.get("/api/invoices/{invoice_id}/lines/{line_id}/factor", dependencies=auth)
+    def line_factor(invoice_id: int, line_id: int, product_id: int, session: Session = Depends(get_session)):
+        try:
+            return describe_line_factor(session, invoice_id, line_id, product_id)
+        except LookupError as exc:
+            raise HTTPException(404, str(exc)) from exc
+
     @app.get("/api/invoices/{invoice_id}/image", dependencies=auth)
     def invoice_image(invoice_id: int, session: Session = Depends(get_session)):
         inv = _invoice_or_404(session, invoice_id)
@@ -158,11 +165,12 @@ def create_app(settings: Settings | None = None, extractor=None, ranker=None) ->
     def confirm_invoice(invoice_id: int, body: ConfirmIn | None = None, svc: InvoiceService = Depends(get_service)):
         body = body or ConfirmIn()
         try:
-            inv = svc.confirm(invoice_id, body.decisions, create_missing=body.create_missing)
+            inv = svc.confirm(invoice_id, body.decisions, create_missing=body.create_missing, factors=body.factors)
         except NeedsDecision as exc:
             return JSONResponse(
                 status_code=409,
-                content={"detail": "Для частини рядків потрібне рішення", "line_ids": exc.line_ids},
+                content={"detail": "Для частини рядків потрібне рішення", "line_ids": exc.line_ids,
+                         "factor_line_ids": exc.factor_line_ids},
             )
         except LookupError as exc:
             raise HTTPException(404, str(exc)) from exc
