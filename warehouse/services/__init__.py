@@ -1,3 +1,3 @@
-from .invoices import InvoiceService, NeedsDecision
+from .invoices import AnomaliesNeedAck, InvoiceService, NeedsDecision
 
-__all__ = ["InvoiceService", "NeedsDecision"]
+__all__ = ["AnomaliesNeedAck", "InvoiceService", "NeedsDecision"]

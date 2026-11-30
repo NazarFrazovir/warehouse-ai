@@ -5,7 +5,7 @@ from conftest import FakeExtractor, add_products, tiny_jpeg
 
 from warehouse.backends import BackendError, NativeBackend
 from warehouse.models import Invoice, Product, ProductAlias, StockMovement, Supplier
-from warehouse.services import InvoiceService, NeedsDecision
+from warehouse.services import AnomaliesNeedAck, InvoiceService, NeedsDecision
 
 
 def make_service(session, settings, payload, backend=None):
@@ -72,8 +72,12 @@ def test_duplicate_invoice_is_flagged(session, settings, invoice_payload):
     svc = make_service(session, settings, invoice_payload)
     first = svc.ingest(tiny_jpeg())
     second = svc.ingest(tiny_jpeg())  # те саме фото
-    assert any("дублікат" in w for w in second.warnings)
-    assert not any("дублікат" in w for w in first.warnings)
+    assert any(a["code"] == "duplicate_invoice" and a["severity"] == "high" for a in second.anomalies)
+    assert not any(a["code"] == "duplicate_invoice" for a in first.anomalies)
+    assert second.status == "needs_review"          # дубль не може бути «готовим в один клік»
+    with pytest.raises(AnomaliesNeedAck):             # і без явного «я перевірив» не оприбутковується
+        svc.confirm(second.id, create_missing=True)
+    assert svc.confirm(second.id, create_missing=True, ack_anomalies=True).status == "confirmed"
 
 
 def test_arithmetic_error_goes_to_review(session, settings, invoice_payload):

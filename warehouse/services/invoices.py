@@ -10,6 +10,8 @@ from pathlib import Path
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from .. import audit
+from ..anomalies import detect as detect_anomalies
 from ..backends.base import BackendError, CatalogItem, InventoryBackend, ReceiptDoc, ReceiptLine
 from ..config import Settings
 from ..currency import CURRENCIES, normalize_currency
@@ -25,6 +27,22 @@ from .factors import learn_factor, resolve_factor
 from .warehouses import detect_warehouse, get_default, list_warehouses
 
 EXT = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp", "image/gif": ".gif", "application/pdf": ".pdf"}
+
+
+class AnomaliesNeedAck(Exception):
+    """Є серйозні аномалії: оприбуткувати можна лише після явного підтвердження «я перевірив»."""
+
+    def __init__(self, anomalies: list[dict]):
+        super().__init__(f"Потрібне підтвердження: {len(anomalies)} підозрілих моментів")
+        self.anomalies = anomalies
+
+
+def refresh_anomalies(session: Session, inv: Invoice, settings: Settings | None = None) -> list[dict]:
+    """Перераховує аномалії (після зміни складу, валюти, курсу). «Готова в один клік» тут теж втрачається."""
+    inv.anomalies = detect_anomalies(session, inv, settings)
+    if inv.status == "ready" and any(a["severity"] in ("high", "medium") for a in inv.anomalies):
+        inv.status = "needs_review"
+    return inv.anomalies
 
 
 def _clip(value: str | None, n: int) -> str | None:
@@ -91,20 +109,6 @@ class InvoiceService:
             if wh_source == "default" and len(list_warehouses(self.s)) > 1:
                 warnings.append(f"Склад не вдалося визначити автоматично — обрано «{get_default(self.s).name}». Перевірте й за потреби змініть")
 
-        duplicate = self.s.scalar(
-            select(Invoice).where(Invoice.status != "rejected").where(
-                (Invoice.file_hash == file_hash)
-                | (
-                    (Invoice.number == extracted.number)
-                    & (Invoice.doc_date == extracted.date)
-                    & (Invoice.supplier_edrpou == extracted.supplier_edrpou)
-                    & (Invoice.number.is_not(None))
-                )
-            )
-        )
-        if duplicate:
-            warnings.append(f"Схоже на дублікат накладної №{duplicate.id} — перевірте, щоб не оприбуткувати двічі")
-
         inv = Invoice(
             supplier_id=supplier.id if supplier else None,
             supplier_name=_clip(extracted.supplier_name, 255),
@@ -152,6 +156,12 @@ class InvoiceService:
         inv.status = "ready" if (all_auto and not warnings and extracted.lines) else "needs_review"
         self.s.add(inv)
         self.s.commit()
+        refresh_anomalies(self.s, inv, self.cfg)             # підозрілі моменти — ще до того, як щось потрапить у залишки
+        audit.log(self.s, "invoice.ingest", "invoice", inv.id,
+                  f"Розпізнано накладну №{inv.number or inv.id} від «{inv.supplier_name or 'невідомого постачальника'}»: {len(inv.lines)} рядків",
+                  {"source": source, "warehouse": inv.warehouse.name if inv.warehouse else None, "total": inv.total, "currency": inv.currency,
+                   "anomalies": [a["code"] for a in inv.anomalies or []]}, invoice_id=inv.id)
+        self.s.commit()
         return inv
 
     def _match_fields(self, matcher: ProductMatcher, supplier_id: int | None, *, name, sku, barcode, unit, brand, article,
@@ -196,15 +206,20 @@ class InvoiceService:
                 setattr(l, k, v)
             l.resolution = None
             all_ok = all_ok and ok
+        old_wh = inv.warehouse.name if inv.warehouse else None
         inv.warehouse_id, inv.warehouse_source = wh.id, "chosen"
         inv.warnings = [w for w in (inv.warnings or []) if "Склад не вдалося визначити" not in w]
         inv.status = "ready" if (all_ok and not inv.warnings and inv.lines) else "needs_review"
+        self.s.flush()
+        refresh_anomalies(self.s, inv, self.cfg)             # товари інші — «норму» треба порівнювати заново
+        audit.log(self.s, "invoice.warehouse", "invoice", inv.id, f"Накладну №{inv.number or inv.id} перенесено на склад «{wh.name}»",
+                  {"warehouse": [old_wh, wh.name]}, invoice_id=inv.id)
         self.s.commit()
         return inv
 
     # ------------------------------------------------------------------ 2. підтвердження
     def confirm(self, invoice_id: int, decisions: dict | None = None, *, create_missing: bool = False,
-                factors: dict | None = None) -> Invoice:
+                factors: dict | None = None, ack_anomalies: bool = False) -> Invoice:
         inv = self._get(invoice_id)
         if inv.status == "confirmed":
             return inv  # ідемпотентно
@@ -222,12 +237,33 @@ class InvoiceService:
             need_factor = self._lines_missing_factor(inv, decided, fvals, create_missing)
             if unresolved or need_factor:          # нічого не змінено — можна безпечно повторити з рішеннями
                 raise NeedsDecision(unresolved, need_factor)
+            refresh_anomalies(self.s, inv, self.cfg)           # свіжа перевірка: курс чи валюту могли змінити після розпізнавання
+            high = [a for a in inv.anomalies or [] if a["severity"] == "high"]
+            if high and not ack_anomalies:
+                self.s.commit()
+                raise AnomaliesNeedAck(high)
+            if high:
+                inv.anomalies_acked_at = utcnow()
+                audit.log(self.s, "invoice.anomaly_ack", "invoice", inv.id,
+                          f"Підтверджено підозрілі моменти ({len(high)}) перед оприбуткуванням накладної №{inv.number or inv.id}",
+                          {"anomalies": [{"code": a["code"], "message": a["message"]} for a in high]}, invoice_id=inv.id)
             self._apply_decisions(inv, decided, create_missing)
             self._apply_factors(inv, fvals)
             self._ensure_supplier(inv)
             self._learn(inv)
             self._learn_factors(inv)
+        was_retry = inv.status == "sync_failed"
         self._push(inv)
+        ok = inv.status == "confirmed"
+        manual = [{"line": ln.position, "unit": ln.unit, "factor": ln.unit_factor} for ln in inv.lines if ln.factor_source == "manual"]
+        audit.log(self.s, "invoice.confirm" if ok else "invoice.sync_failed", "invoice", inv.id,
+                  (f"Накладну №{inv.number or inv.id} від «{inv.supplier_name or '—'}» оприбутковано: {len(inv.lines)} рядків"
+                   + (f" на суму {inv.total:g} {inv.currency}" if inv.total else "")) if ok
+                  else f"Накладну №{inv.number or inv.id} збережено, але не передано в облік: {inv.sync_error}",
+                  {"retry": was_retry, "warehouse": inv.warehouse.name if inv.warehouse else None,
+                   "resolutions": {k: sum(1 for ln in inv.lines if (ln.resolution or "—") == k) for k in {(ln.resolution or "—") for ln in inv.lines}},
+                   "manual_pack_sizes": manual, "new_products": [ln.product_id for ln in inv.lines if ln.resolution == "new"],
+                   "anomalies_acked": inv.anomalies_acked_at is not None, "external_doc_id": inv.external_doc_id}, invoice_id=inv.id)
         self.s.commit()
         return inv
 
@@ -242,6 +278,8 @@ class InvoiceService:
         if inv.status == "confirmed":
             raise ValueError("Підтверджену накладну не можна відхилити")
         inv.status = "rejected"
+        audit.log(self.s, "invoice.reject", "invoice", inv.id, f"Накладну №{inv.number or inv.id} від «{inv.supplier_name or '—'}» відхилено",
+                  invoice_id=inv.id)
         self.s.commit()
         return inv
 
@@ -465,8 +503,8 @@ class InvoiceService:
             inv.status, inv.sync_error = "sync_failed", str(exc)
 
 
-def set_invoice_currency(session: Session, invoice_id: int, currency: str) -> Invoice:
-    """Змінює валюту накладної (суми НЕ конвертуються — змінюється лише їхня підпис/валюта документа)."""
+def set_invoice_currency(session: Session, invoice_id: int, currency: str, settings: Settings | None = None) -> Invoice:
+    """Змінює валюту накладної (суми НЕ конвертуються — змінюється лише їхній підпис/валюта документа)."""
     code = normalize_currency(currency)
     if code not in CURRENCIES:
         raise ValueError("Підтримуються валюти: UAH (₴), EUR (€), USD ($)")
@@ -475,7 +513,38 @@ def set_invoice_currency(session: Session, invoice_id: int, currency: str) -> In
         raise LookupError(f"Накладної {invoice_id} не існує")
     if inv.status in ("confirmed", "rejected"):
         raise ValueError("Валюту підтвердженої або відхиленої накладної змінити не можна")
+    old = inv.currency
     inv.currency = code
+    if code == "UAH":
+        inv.fx_rate = None                       # курс до гривні не потрібен
+    session.flush()
+    refresh_anomalies(session, inv, settings)
+    if old != code:
+        audit.log(session, "invoice.currency", "invoice", inv.id, f"Валюту накладної №{inv.number or inv.id} змінено: {old} → {code}",
+                  {"currency": [old, code]}, invoice_id=inv.id)
+    session.commit()
+    return inv
+
+
+def set_invoice_fx(session: Session, invoice_id: int, fx_rate: float | None, settings: Settings | None = None) -> Invoice:
+    """Курс до гривні для накладної в EUR/USD: потрібен для собівартості та перевірки цін. None — прибрати."""
+    inv = session.get(Invoice, invoice_id)
+    if inv is None:
+        raise LookupError(f"Накладної {invoice_id} не існує")
+    if inv.status in ("confirmed", "rejected"):
+        raise ValueError("Курс підтвердженої або відхиленої накладної змінити не можна")
+    if (inv.currency or "UAH") == "UAH":
+        raise ValueError("Курс потрібен лише для накладних не в гривні")
+    if fx_rate is not None and not (0 < fx_rate <= 1_000_000):
+        raise ValueError("Курс має бути додатним числом")
+    old = inv.fx_rate
+    inv.fx_rate = fx_rate
+    session.flush()
+    refresh_anomalies(session, inv, settings)
+    if old != fx_rate:
+        audit.log(session, "invoice.fx_rate", "invoice", inv.id,
+                  f"Курс {inv.currency}→₴ для накладної №{inv.number or inv.id}: {old if old is not None else '—'} → {fx_rate if fx_rate is not None else '—'}",
+                  {"fx_rate": [old, fx_rate]}, invoice_id=inv.id)
     session.commit()
     return inv
 

@@ -11,6 +11,7 @@ from collections import Counter
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from .. import audit
 from ..config import Settings
 from ..matching import ProductMatcher
 from ..models import Invoice, Product, Warehouse
@@ -69,16 +70,27 @@ def create_warehouse(session: Session, name: str, color: str | None = None, icon
         color = next((c for c in COLORS[:-1] if c not in used), COLORS[len(used) % (len(COLORS) - 1)])
     w = Warehouse(name=name, color=color, icon=_clean_icon(icon) or DEFAULT_ICON)
     session.add(w)
+    session.flush()
+    audit.log(session, "warehouse.create", "warehouse", w.id, f"Створено склад «{w.name}»", {"color": w.color, "icon": w.icon})
     session.commit()
     return w
 
 
 def update_warehouse(session: Session, warehouse_id: int, *, name: str | None = None,
                      is_default: bool | None = None, active: bool | None = None,
-                     color: str | None = None, icon: str | None = None) -> Warehouse:
+                     color: str | None = None, icon: str | None = None, default_markup_pct: float | None = None,
+                     clear_markup: bool = False) -> Warehouse:
     w = session.get(Warehouse, warehouse_id)
     if w is None:
         raise LookupError("Склад не знайдено")
+    before = {"name": w.name, "color": w.color, "icon": w.icon, "is_default": w.is_default, "active": w.active,
+              "default_markup_pct": w.default_markup_pct}
+    if default_markup_pct is not None:
+        if not (0 <= default_markup_pct <= 1000):
+            raise ValueError("Націнка має бути від 0 до 1000 %")
+        w.default_markup_pct = default_markup_pct
+    elif clear_markup:
+        w.default_markup_pct = None
     if name is not None:
         name = " ".join(name.split())
         if not name:
@@ -104,6 +116,13 @@ def update_warehouse(session: Session, warehouse_id: int, *, name: str | None = 
         w.active = False
     elif active is True:
         w.active = True
+    after = {"name": w.name, "color": w.color, "icon": w.icon, "is_default": w.is_default, "active": w.active,
+             "default_markup_pct": w.default_markup_pct}
+    diff = audit.changed(before, after)
+    if diff:
+        what = ("архівовано" if before["active"] and not w.active else "відновлено" if not before["active"] and w.active
+                else "зміни: " + ", ".join(diff))
+        audit.log(session, "warehouse.update", "warehouse", w.id, f"Склад «{w.name}»: {what}", diff)
     session.commit()
     return w
 

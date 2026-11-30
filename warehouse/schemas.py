@@ -65,6 +65,7 @@ class MovementIn(BaseModel):
     kind: str = Field(pattern="^(sale|writeoff|adjustment_plus|adjustment_minus)$")
     occurred_at: dt.date | None = None
     note: str | None = None
+    price: float | None = Field(default=None, ge=0, description="Ціна продажу за одиницю обліку, ₴ (лише для sale; інакше — ціна товару)")
 
 
 class ProductPatch(BaseModel):
@@ -78,6 +79,8 @@ class ProductPatch(BaseModel):
     lead_time_days: int | None = Field(default=None, ge=0, le=365)
     warehouse_id: int | None = None
     active: bool | None = None
+    sale_price: float | None = Field(default=None, ge=0, description="Ціна продажу за одиницю обліку, ₴; null — прибрати")
+    markup_pct: float | None = Field(default=None, ge=0, le=1000, description="Власна націнка, %; null — брати зі складу")
 
 
 class ProductIn(BaseModel):
@@ -90,11 +93,14 @@ class ProductIn(BaseModel):
     category: str | None = None
     min_stock: float = 0
     lead_time_days: int | None = None
+    sale_price: float | None = Field(default=None, ge=0)
+    markup_pct: float | None = Field(default=None, ge=0, le=1000)
 
 
 class InvoicePatch(BaseModel):
     currency: str | None = None
     warehouse_id: int | None = None
+    fx_rate: float | None = None
 
 
 class WarehouseIn(BaseModel):
@@ -109,6 +115,8 @@ class WarehousePatch(BaseModel):
     icon: str | None = Field(default=None, max_length=8)
     is_default: bool | None = None
     active: bool | None = None
+    default_markup_pct: float | None = Field(default=None, ge=0, le=1000, description="Типова націнка складу, %; null — не змінювати")
+    clear_markup: bool = False
 
 
 class ConfirmIn(BaseModel):
@@ -116,4 +124,5 @@ class ConfirmIn(BaseModel):
     decisions: dict[int, int | str] = Field(default_factory=dict)
     # line_id -> скільки одиниць обліку в 1 одиниці накладної (1 ящ = 12 шт → 12)
     factors: dict[int, float] = Field(default_factory=dict)
+    ack_anomalies: bool = False             # «я перевірив підозрілі моменти» — потрібно, якщо є аномалії високої серйозності
     create_missing: bool = False

@@ -76,7 +76,8 @@ def _confirm_all(session, settings, *payloads):
     svc = InvoiceService(session, NativeBackend(session), FakeExtractor(payloads[0]), settings)
     for i, pl in enumerate(payloads):
         svc.extractor.payload = pl
-        inv = svc.ingest(tiny_jpeg((i * 7 % 250, i * 13 % 250, 9)))
+        n = int(pl["number"])                       # різні накладні — різні фото, інакше це справді дубль
+        inv = svc.ingest(tiny_jpeg((n * 7 % 250, n * 13 % 250, 9)))
         svc.confirm(inv.id, create_missing=True)
 
 

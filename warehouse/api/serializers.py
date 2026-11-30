@@ -7,7 +7,7 @@ def product_to_dict(p: Product) -> dict:
     return {
         "id": p.id, "name": p.name, "unit": p.unit, "barcode": p.barcode, "sku": p.sku, "brand": p.brand,
         "category": p.category, "warehouse_id": p.warehouse_id, "min_stock": p.min_stock, "lead_time_days": p.lead_time_days,
-        "external_id": p.external_id,
+        "external_id": p.external_id, "sale_price": p.sale_price, "markup_pct": p.markup_pct,
     }
 
 
@@ -36,6 +36,7 @@ def invoice_to_dict(inv: Invoice, lines: bool = True) -> dict:
         "total": inv.total, "currency": inv.currency,
         "warehouse_id": inv.warehouse_id, "warehouse_name": inv.warehouse.name if inv.warehouse else None,
         "warehouse_source": inv.warehouse_source,
+        "fx_rate": inv.fx_rate, "anomalies": inv.anomalies or [], "anomalies_acked_at": inv.anomalies_acked_at.isoformat() if inv.anomalies_acked_at else None,
         "warnings": inv.warnings or [], "external_doc_id": inv.external_doc_id, "sync_error": inv.sync_error,
         "created_at": inv.created_at.isoformat(), "line_count": len(inv.lines),
         "needs_attention": sum(1 for ln in inv.lines if ln.match_status != "auto" or ln.warning),
@@ -43,3 +44,8 @@ def invoice_to_dict(inv: Invoice, lines: bool = True) -> dict:
     if lines:
         d["lines"] = [line_to_dict(ln) for ln in inv.lines]
     return d
+
+
+def audit_to_dict(r) -> dict:
+    return {"id": r.id, "at": r.at.isoformat(), "actor": r.actor, "action": r.action, "entity": r.entity, "entity_id": r.entity_id,
+            "invoice_id": r.invoice_id, "summary": r.summary, "details": r.details}

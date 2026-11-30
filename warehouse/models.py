@@ -26,6 +26,7 @@ class Warehouse(Base):
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     color: Mapped[str | None] = mapped_column(String(12))     # blue | orange | aqua | magenta | violet | gray
     icon: Mapped[str | None] = mapped_column(String(8))       # емодзі
+    default_markup_pct: Mapped[float | None] = mapped_column(Float)    # типова націнка для товарів складу, %
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
@@ -53,6 +54,8 @@ class Product(Base):
     external_id: Mapped[str | None] = mapped_column(String(64), unique=True)  # Ref_Key номенклатури в 1С
     min_stock: Mapped[float] = mapped_column(Float, default=0)
     lead_time_days: Mapped[int | None] = mapped_column(Integer)  # термін поставки; None = за замовчуванням
+    sale_price: Mapped[float | None] = mapped_column(Float)      # роздрібна ціна, ₴ за одиницю обліку
+    markup_pct: Mapped[float | None] = mapped_column(Float)      # цільова націнка товару, %; None = типова для складу
     active: Mapped[bool] = mapped_column(default=True)
     warehouse_id: Mapped[int | None] = mapped_column(ForeignKey("warehouses.id"), index=True)
 
@@ -91,6 +94,22 @@ class UnitFactor(Base):
     times_confirmed: Mapped[int] = mapped_column(Integer, default=1)
 
 
+class AuditLog(Base):
+    """Журнал змін: лише додається, ніколи не редагується."""
+
+    __tablename__ = "audit_log"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    actor: Mapped[str] = mapped_column(String(64))
+    action: Mapped[str] = mapped_column(String(40), index=True)          # invoice.confirm, product.update, ...
+    entity: Mapped[str] = mapped_column(String(20), index=True)          # invoice | product | warehouse | movement
+    entity_id: Mapped[int | None] = mapped_column(Integer, index=True)
+    invoice_id: Mapped[int | None] = mapped_column(Integer, index=True)  # щоб показати історію накладної одним запитом
+    summary: Mapped[str] = mapped_column(String(300))
+    details: Mapped[dict | None] = mapped_column(JSON)
+
+
 class StockMovement(Base):
     __tablename__ = "stock_movements"
 
@@ -126,6 +145,9 @@ class Invoice(Base):
     file_hash: Mapped[str | None] = mapped_column(String(64), index=True)
     warnings: Mapped[list] = mapped_column(JSON, default=list)
     raw_extraction: Mapped[dict | None] = mapped_column(JSON)
+    fx_rate: Mapped[float | None] = mapped_column(Float)              # курс до ₴ для накладних в EUR/USD (вводить користувач)
+    anomalies: Mapped[list | None] = mapped_column(JSON)              # підозрілі моменти, виявлені до оприбуткування
+    anomalies_acked_at: Mapped[datetime | None] = mapped_column(DateTime)
 
     external_doc_id: Mapped[str | None] = mapped_column(String(128))  # документ в 1С
     sync_error: Mapped[str | None] = mapped_column(Text)

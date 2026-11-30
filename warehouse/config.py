@@ -28,6 +28,20 @@ class Settings(BaseSettings):
     auto_match_threshold: float = 0.88
     suggest_threshold: float = 0.60
 
+    # маржа й собівартість
+    margin_low_pct: float = 15.0                 # нижче — «крутить гроші» (оборот є, а заробіток мізерний)
+
+    # детектор аномалій
+    anomaly_min_history: int = 3                 # мінімум закупівель, щоб порівнювати з «нормою»
+    anomaly_price_up_pct: float = 30.0           # ціна вища за медіану на стільки % — підозріло
+    anomaly_price_up_high_pct: float = 60.0      # …а це вже «потрібне підтвердження»
+    anomaly_price_down_pct: float = 40.0         # різко нижча — можлива помилка одиниць/розпізнавання
+    anomaly_qty_factor: float = 5.0              # кількість більша за типову у N разів
+    anomaly_qty_high_factor: float = 10.0
+    anomaly_new_supplier_amount: float = 10000.0   # новий постачальник із сумою від цієї (в ₴)
+    anomaly_total_factor: float = 4.0            # сума накладної більша за типову для постачальника у N разів
+    anomaly_stale_days: int = 90                 # дата накладної давніша — незвично
+
     # прогноз
     forecast_window_days: int = 30
     forecast_cover_days: int = 14
