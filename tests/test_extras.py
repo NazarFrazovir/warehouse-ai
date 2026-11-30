@@ -4,6 +4,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from sqlalchemy import select
 from conftest import FakeExtractor, tiny_jpeg
 
 from warehouse.backends import NativeBackend, OneCODataBackend
@@ -379,3 +380,51 @@ def test_overlong_fields_from_ocr_do_not_crash(session, settings):
                "lines": [{"name": "Н" * 500, "supplier_sku": "К" * 200, "brand": "Б" * 200, "quantity": 1, "price": 10, "amount": 10}]}
     inv = InvoiceService(session, NativeBackend(session), FakeExtractor(payload), settings).ingest(tiny_jpeg())
     assert len(inv.lines[0].raw_name) == 255 and len(inv.lines[0].supplier_sku) == 64 and len(inv.number) == 64
+
+
+# ---------------------------------------------------------------- аномалії та журнал у боті
+def test_bot_summary_lists_anomalies_and_says_where_to_confirm():
+    inv = {**INV, "anomalies": [
+        {"code": "price_spike", "severity": "high", "message": "Рядок 1: ціна <b>x</b> на +70% вища", "position": 1},
+        {"code": "stale_date", "severity": "info", "message": "давня", "position": None}]}
+    text = format_invoice(inv)
+    assert "🛑" in text and "&lt;b&gt;x" in text and "лише в панелі" in text
+    assert "давня" not in text                                             # info у чаті не показуємо
+    assert "🔎" not in format_invoice(INV)
+
+
+async def test_bot_button_refuses_high_anomaly_and_logs_actor(tmp_path):
+    from warehouse.models import AuditLog
+
+    bot = _bot(tmp_path)
+    with bot.SessionLocal() as s:
+        inv = bot._service(s).ingest(tiny_jpeg())
+        inv_id = inv.id
+        inv.anomalies = [{"code": "duplicate_invoice", "severity": "high", "message": "дубль", "position": None, "line_id": None, "detail": None}]
+        s.commit()
+    from unittest.mock import patch
+    q = MagicMock(data=f"new:{inv_id}")
+    q.answer, q.edit_message_text = AsyncMock(), AsyncMock()
+    upd = SimpleNamespace(effective_user=SimpleNamespace(id=42), callback_query=q)
+    with patch("warehouse.services.invoices.detect_anomalies",
+               return_value=[{"code": "duplicate_invoice", "severity": "high", "message": "дубль", "position": None, "line_id": None, "detail": None}]):
+        await bot.on_button(upd, None)
+    assert "панел" in q.answer.call_args.args[0] and q.answer.call_args.kwargs.get("show_alert")
+    q.edit_message_text.assert_not_called()                                # не оприбутковано
+    with bot.SessionLocal() as s:
+        assert not NativeBackend(s).get_stock()
+        assert not list(s.scalars(select(AuditLog).where(AuditLog.action == "invoice.confirm")))
+
+
+async def test_bot_actions_are_signed_with_telegram_id(tmp_path):
+    from warehouse.models import AuditLog
+
+    bot = _bot(tmp_path)
+    with bot.SessionLocal() as s:
+        inv_id = bot._service(s).ingest(tiny_jpeg()).id
+    q = MagicMock(data=f"new:{inv_id}")
+    q.answer, q.edit_message_text = AsyncMock(), AsyncMock()
+    await bot.on_button(SimpleNamespace(effective_user=SimpleNamespace(id=42), callback_query=q), None)
+    with bot.SessionLocal() as s:
+        confirm = s.scalar(select(AuditLog).where(AuditLog.action == "invoice.confirm"))
+    assert confirm.actor == "telegram:42"

@@ -81,8 +81,8 @@
     .topbar { display:flex; align-items:center; gap:10px; position:sticky; top:0; z-index:20; padding:10px 14px; background:var(--surface); border-bottom:1px solid var(--grid); }
     .topbar .brand { padding:0; flex:1; }
     .content { padding:18px 14px 110px; }
-    .tabbar { display:grid; grid-template-columns:repeat(5,1fr); position:fixed; left:0; right:0; bottom:0; z-index:20; background:var(--surface); border-top:1px solid var(--grid); padding:6px 4px calc(6px + env(safe-area-inset-bottom)); }
-    .tabbar a { display:flex; flex-direction:column; align-items:center; gap:2px; padding:6px 2px; font-size:11px; color:var(--ink2); text-decoration:none; border-radius:10px; position:relative; }
+    .tabbar { display:grid; grid-template-columns:repeat(6,1fr); position:fixed; left:0; right:0; bottom:0; z-index:20; background:var(--surface); border-top:1px solid var(--grid); padding:6px 4px calc(6px + env(safe-area-inset-bottom)); }
+    .tabbar a { display:flex; flex-direction:column; align-items:center; gap:2px; padding:6px 0; font-size:10.5px; min-width:0; color:var(--ink2); text-decoration:none; border-radius:10px; position:relative; }
     .tabbar a[aria-current="page"] { color:var(--accent-ink); background:var(--accent-wash); }
     .tabbar .badge { position:absolute; top:2px; right:22%; min-width:16px; height:16px; padding:0 4px; border-radius:99px; background:var(--warn); color:#0b0b0b; font-size:10px; font-weight:700; display:grid; place-items:center; }
     h1 { font-size:21px; }
@@ -246,11 +246,11 @@
   .wh-strip { display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:12px; margin-bottom:16px; }
   .wh-tile { background:var(--surface); border:1px solid var(--grid); border-radius:14px; padding:12px 14px; text-align:left; cursor:pointer; display:flex; align-items:center; gap:12px; box-shadow:var(--shadow); }
   .wh-tile:hover { border-color:var(--wc, var(--accent)); } .wh-tile .lbl { font-weight:650; display:block; }
-  .wh-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(340px,1fr)); gap:16px; align-items:start; } .wh-grid > .card { margin-top:0 !important; }
+  .wh-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(340px,100%),1fr)); gap:16px; align-items:start; } .wh-grid > .card { margin-top:0 !important; }
   .wh-card { border-top:3px solid var(--wc); } .wh-card.archived { opacity:.7; border-top-color:var(--grid); }
   .wh-card-head { display:flex; align-items:center; gap:12px; margin-bottom:14px; }
-  .wh-stats { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; }
-  .wh-stats .stat { border:1px solid var(--grid); background:var(--surface-2); border-radius:11px; padding:8px 6px; text-align:center; cursor:pointer; display:flex; flex-direction:column; gap:1px; }
+  .wh-stats { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; }
+  .wh-stats .stat { min-width:0; overflow-wrap:anywhere; border:1px solid var(--grid); background:var(--surface-2); border-radius:11px; padding:8px 6px; text-align:center; cursor:pointer; display:flex; flex-direction:column; gap:1px; }
   .wh-stats .stat:hover { border-color:var(--axis); } .wh-stats b { font-size:20px; line-height:1.2; font-variant-numeric:tabular-nums; } .wh-stats span { font-size:11px; color:var(--ink2); line-height:1.2; }
   .wh-stats .stat.hot { background:color-mix(in srgb, var(--warn) 18%, var(--surface-2)); border-color:color-mix(in srgb, var(--warn) 50%, var(--grid)); }
   .more { position:relative; } .more > summary { list-style:none; cursor:pointer; display:inline-flex; } .more > summary::-webkit-details-marker { display:none; }
@@ -277,6 +277,43 @@
   .toast .i { margin-top:1px; color:var(--c,#fff); } .toast.good { --c:#53c556; } .toast.crit { --c:#ff8a8b; }
   @keyframes pop { from { opacity:0; transform:translateY(8px); } }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration:.001ms !important; transition-duration:.001ms !important; scroll-behavior:auto !important; } }
+
+  /* ---------- Аномалії, собівартість, маржа, журнал ---------- */
+  .anoms { margin-top:14px; border:1px solid var(--grid); border-radius:12px; padding:12px 14px; background:var(--surface-2); }
+  .anoms-h { display:flex; align-items:center; gap:8px; margin-bottom:8px; }
+  .anoms ul { list-style:none; margin:0; padding:0; display:grid; gap:7px; }
+  .anom { display:flex; gap:10px; align-items:flex-start; font-size:14px; } .anom .chip { flex:none; margin-top:1px; }
+  .ack { display:flex; gap:10px; align-items:flex-start; margin-top:12px; padding-top:12px; border-top:1px dashed var(--axis); cursor:pointer; font-weight:550; }
+  .ack input { margin-top:3px; width:18px; height:18px; flex:none; }
+  .line .l-flags { grid-column:1 / -1; display:grid; gap:5px; padding-left:48px; } .line .l-flags:empty { display:none; }
+  @media (max-width:880px) { .line .l-flags { padding-left:0; } }
+  .l-flag { display:flex; gap:8px; align-items:flex-start; } .l-flag .chip { flex:none; }
+  .l-cost { margin-top:6px; color:var(--ink2); line-height:1.45; } .l-cost:empty { display:none; }
+  .l-cost .i { vertical-align:-3px; margin-right:5px; }
+  .fx-in { width:96px; min-height:34px; text-align:right; }
+  .need-ack { opacity:.55; cursor:not-allowed; }
+  .rank { display:grid; gap:10px; margin:0; padding:0; list-style:none; }
+  .rank li { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 12px; align-items:baseline; }
+  .rank .nm { font-weight:550; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .rank .bar { grid-column:1 / -1; height:6px; border-radius:99px; background:var(--surface-2); overflow:hidden; }
+  .rank .bar i { display:block; height:100%; width:var(--w); background:var(--c); border-radius:99px; }
+  .rank .why { grid-column:1 / -1; font-size:13px; color:var(--ink2); }
+  .kpis.tight { grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); } .kpis.tight .val { font-size:26px; white-space:nowrap; }
+  .mg-in { width:78px; min-height:34px !important; padding:4px 8px !important; text-align:right; }
+  .mg-apply { padding:2px 8px; font-size:12.5px; }
+  .tl-day { font-size:12px; text-transform:uppercase; letter-spacing:.05em; color:var(--ink2); font-weight:650; margin:18px 0 8px; }
+  .tl-day:first-child { margin-top:0; }
+  .tl-item { display:grid; grid-template-columns:auto minmax(0,1fr); gap:12px; padding:10px 0; border-bottom:1px solid var(--grid); }
+  .tl-item:last-child { border-bottom:0; }
+  .tl-item .ico { width:34px; height:34px; border-radius:10px; display:grid; place-items:center; background:var(--surface-2); color:var(--ink2); }
+  .tl-item .ico.good { color:var(--good-ink); } .tl-item .ico.warn { color:#b37900; } .tl-item .ico.crit { color:var(--crit); }
+  .tl-meta { display:flex; gap:8px; flex-wrap:wrap; align-items:center; font-size:13px; color:var(--ink2); margin-top:3px; }
+  .tl-det summary { cursor:pointer; color:var(--accent-ink); font-size:13px; margin-top:4px; }
+  .tl-det table { margin-top:6px; font-size:13px; border-collapse:collapse; }
+  .tl-det td { padding:2px 12px 2px 0; vertical-align:top; } .tl-det td:first-child { color:var(--ink2); }
+  .tl-det del { color:var(--crit); } .tl-det ins { color:var(--good-ink); text-decoration:none; font-weight:600; }
+  .hist summary { cursor:pointer; font-weight:600; }
+  @media (max-width:640px) { .tabbar a .i { width:19px; height:19px; } .tl-item { gap:10px; } }
 </style>
 </head>
 <body>
@@ -319,6 +356,9 @@
     <symbol id="i-archive" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8M10 12h4"/></symbol>
     <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3 2.7 5.6 6.1.8-4.5 4.2 1.1 6-5.4-3-5.4 3 1.1-6L3.2 9.4l6.1-.8z"/></symbol>
     <symbol id="i-stack" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/></symbol>
+    <symbol id="i-coin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M14.5 9.5C14 8.5 13 8 12 8c-1.4 0-2.5.8-2.5 2s1 1.7 2.5 2 2.5.8 2.5 2-1.1 2-2.5 2c-1 0-2-.5-2.5-1.5M12 6.5V8m0 8v1.5"/></symbol>
+    <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6z"/><path d="m9 12 2 2 4-4"/></symbol>
   </defs>
 </svg>
 
@@ -333,8 +373,10 @@
       <a href="#/dashboard" data-r="dashboard"><svg class="i"><use href="#i-home"/></svg>Огляд</a>
       <a href="#/invoices" data-r="invoices"><svg class="i"><use href="#i-file"/></svg>Накладні<span class="badge" id="nav-badge" hidden></span></a>
       <a href="#/stock" data-r="stock"><svg class="i"><use href="#i-stack"/></svg>Залишки</a>
+      <a href="#/margin" data-r="margin"><svg class="i"><use href="#i-coin"/></svg>Маржа</a>
       <a href="#/reports" data-r="reports"><svg class="i"><use href="#i-chart"/></svg>Звіти</a>
       <a href="#/impact" data-r="impact"><svg class="i"><use href="#i-bolt"/></svg>Ефект</a>
+      <a href="#/journal" data-r="journal"><svg class="i"><use href="#i-history"/></svg>Журнал</a>
     </nav>
     <div class="side-foot">
       <a class="btn ghost sm" href="#/warehouses" style="justify-content:flex-start"><svg class="i sm"><use href="#i-box"/></svg>Керувати складами</a>
@@ -359,8 +401,9 @@
   <a href="#/dashboard" data-r="dashboard"><svg class="i"><use href="#i-home"/></svg>Огляд</a>
   <a href="#/invoices" data-r="invoices"><svg class="i"><use href="#i-file"/></svg>Накладні<span class="badge" id="tab-badge" hidden></span></a>
   <a href="#/stock" data-r="stock"><svg class="i"><use href="#i-stack"/></svg>Залишки</a>
+  <a href="#/margin" data-r="margin"><svg class="i"><use href="#i-coin"/></svg>Маржа</a>
   <a href="#/reports" data-r="reports"><svg class="i"><use href="#i-chart"/></svg>Звіти</a>
-  <a href="#/impact" data-r="impact"><svg class="i"><use href="#i-bolt"/></svg>Ефект</a>
+  <a href="#/journal" data-r="journal"><svg class="i"><use href="#i-history"/></svg>Журнал</a>
 </nav>
 
 <div id="queue" aria-live="polite"></div>
@@ -394,6 +437,13 @@ const STATUS = {
   out:          ["Закінчився", "crit", "x-circle"],
   reorder:      ["Дозамовити", "warn", "alert"],
   ok:           ["В нормі", "good", "check-circle"],
+  earner:       ["Заробляє", "good", "check-circle"],
+  churn:        ["Крутить гроші", "warn", "refresh"],
+  frozen:       ["Заморожені гроші", "warn", "clock"],
+  loss:         ["Збитковий", "crit", "x-circle"],
+  normal:       ["Звичайний", "", "info"],
+  idle:         ["Без руху", "", "clock"],
+  no_data:      ["Немає даних", "", "help"],
 };
 const chip = s => { const [t, c, i] = STATUS[s] || [s, "", "info"]; return `<span class="chip ${c}">${icon(i)}${esc(t)}</span>`; };
 
@@ -408,6 +458,8 @@ async function api(path, opts = {}) {
   busy.on();
   try {
     opts.headers = { ...(opts.headers || {}), "X-API-Key": KEY };
+    const who = (localStorage.getItem("actor") || "").trim();
+    if (who) opts.headers["X-Actor"] = encodeURIComponent(who);              // кирилиця в заголовку — лише в percent-кодуванні
     let r = await fetch(path, opts);
     if (r.status === 401) {
       KEY = prompt("Введіть API-ключ") || ""; localStorage.setItem("apikey", KEY);
@@ -614,6 +666,8 @@ function whEditor(w) {
         <input type="text" id="wh-f-name" name="name" maxlength="80" required style="width:100%" value="${esc(w?.name || "")}" placeholder="Напр. «Автозапчастини»" autocomplete="off">
         <label class="small mute">Іконка</label>
         <div class="pick-grid" role="radiogroup" aria-label="Іконка">${WH_ICONS.map(e => `<button type="button" class="pick-ico" role="radio" aria-checked="${e === ico}" data-ico="${e}">${e}</button>`).join("")}</div>
+        <label class="small mute" for="wh-f-mk">Типова націнка, % <span class="mute">(необов'язково — для підказки ціни продажу)</span></label>
+        <input type="text" id="wh-f-mk" name="markup" inputmode="decimal" style="width:120px" value="${w?.default_markup_pct ?? ""}" placeholder="напр. 30" autocomplete="off">
         <label class="small mute">Колір</label>
         <div class="pick-grid" role="radiogroup" aria-label="Колір">${Object.entries(WH_COLORS).map(([k, t]) => `<button type="button" class="pick-col" role="radio" aria-checked="${k === color}" data-col="${k}" style="--wc:var(--wc-${k})" aria-label="${t}" data-tip="${t}"></button>`).join("")}</div>
       </div></div>
@@ -631,8 +685,10 @@ function openWhEditor(slot, w, done) {
   f.querySelector("[data-cancel]").onclick = () => { slot.innerHTML = ""; };
   f.onsubmit = async e => {
     e.preventDefault(); const name = f.name.value.trim(); if (!name) return;
+    const mk = f.markup.value.trim().replace(",", ".");
+    if (mk !== "" && !(Number(mk) >= 0 && Number(mk) <= 1000)) return toast("Націнка — число від 0 до 1000", "crit");
     try {
-      const saved = await api(w ? `/api/warehouses/${w.id}` : "/api/warehouses", { method: w ? "PATCH" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, color, icon: ico }) });
+      const saved = await api(w ? `/api/warehouses/${w.id}` : "/api/warehouses", { method: w ? "PATCH" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(mk === "" ? { name, color, icon: ico, ...(w ? { clear_markup: true } : {}) } : { name, color, icon: ico, default_markup_pct: Number(mk) }) });
       toast(w ? "Зміни збережено" : `Склад «${saved.name}» створено`, "good", 2500); slot.innerHTML = ""; await done(saved);
     } catch (err) { toast(err.message, "crit"); }
   };
@@ -752,7 +808,7 @@ async function pageWarehouseDetail(id) {
 
 /* ---------- Роутер ---------- */
 let blobUrl = null;
-const pages = { dashboard: pageDashboard, invoices: pageInvoices, invoice: pageInvoice, stock: pageStock, reports: pageReports, impact: pageImpact, warehouses: pageWarehouses, warehouse: pageWarehouseDetail };
+const pages = { dashboard: pageDashboard, invoices: pageInvoices, invoice: pageInvoice, stock: pageStock, reports: pageReports, impact: pageImpact, margin: pageMargin, journal: pageJournal, warehouses: pageWarehouses, warehouse: pageWarehouseDetail };
 async function route() {
   const [name, arg] = (location.hash.replace(/^#\/?/, "") || "dashboard").split("/");
   const key = name === "invoices" && arg ? "invoice" : name === "warehouses" && arg && arg !== "new" ? "warehouse" : name in pages ? name : "dashboard";
@@ -763,7 +819,7 @@ async function route() {
   closeMenu();
   try { await pages[key](arg); } catch (e) { view.innerHTML = `<div class="card">${empty("alert", "Не вдалося завантажити", e.message)}</div>`; }
   view.classList.remove("refetch");
-  document.title = ({ dashboard: "Огляд", invoices: "Накладні", invoice: "Перевірка накладної", stock: "Залишки", reports: "Звіти", impact: "Ефект", warehouses: "Склади", warehouse: "Склад" })[key] + " · Склад";
+  document.title = ({ dashboard: "Огляд", invoices: "Накладні", invoice: "Перевірка накладної", stock: "Залишки", reports: "Звіти", impact: "Ефект", margin: "Маржа", journal: "Журнал", warehouses: "Склади", warehouse: "Склад" })[key] + " · Склад";
   if (view.dataset.scrolled !== location.hash) { scrollTo({ top: 0 }); view.dataset.scrolled = location.hash; }
 }
 addEventListener("hashchange", route);
@@ -801,10 +857,12 @@ const chipText = (c, t) => `<span class="chip ${c}">${icon(c === "crit" ? "x-cir
 function invoiceRow(i) {
   const [, c, ic] = STATUS[i.status] || ["", "", "file"];
   const attn = i.needs_attention ? `<span class="chip warn">${icon("alert")}${i.needs_attention} ${plural(i.needs_attention, "рядок", "рядки", "рядків")} потребують уваги</span>` : (i.status === "confirmed" ? "" : `<span class="chip good">${icon("check-circle")}Усе зіставлено</span>`);
+  const sus = (i.anomalies || []).filter(a => a.severity === "high").length, med = (i.anomalies || []).filter(a => a.severity === "medium").length;
+  const susChip = ["confirmed", "rejected"].includes(i.status) ? "" : sus ? `<span class="chip crit">${icon("x-circle")}${sus} ${plural(sus, "серйозна підозра", "серйозні підозри", "серйозних підозр")}</span>` : med ? `<span class="chip warn">${icon("alert")}${med} ${plural(med, "підозра", "підозри", "підозр")}</span>` : "";
   return `<a class="list-item" href="#/invoices/${i.id}"><span class="ico ${c}">${icon(ic)}</span>
     <div class="grow"><div class="row" style="flex-wrap:nowrap;gap:10px"><div class="grow clip" style="font-weight:600">${esc(i.supplier_name || "Постачальник не визначений")}</div><span class="num" style="font-weight:650;white-space:nowrap">${money(i.total, i.currency)}</span></div>
     <div class="small mute clip">№ ${esc(i.number || "—")} · ${esc(i.date || "без дати")} · ${i.line_count} ${plural(i.line_count, "рядок", "рядки", "рядків")}</div>
-    <div class="row gap-s" style="margin-top:6px;gap:6px">${chip(i.status)}${attn}${WH.length > 1 && i.warehouse_name ? `<span class="tag">${esc(whIcon(whById(i.warehouse_id)))} ${esc(i.warehouse_name)}</span>` : ""}</div></div></a>`;
+    <div class="row gap-s" style="margin-top:6px;gap:6px">${chip(i.status)}${susChip}${attn}${WH.length > 1 && i.warehouse_name ? `<span class="tag">${esc(whIcon(whById(i.warehouse_id)))} ${esc(i.warehouse_name)}</span>` : ""}</div></div></a>`;
 }
 
 function spendBars(spend, limit = 8) {
@@ -845,8 +903,8 @@ async function pageInvoices() {
 }
 
 /* ============================== ПЕРЕВІРКА НАКЛАДНОЇ ============================== */
-let CUR_INV = null, onlyIssues = false;
-async function pageInvoice(id) { CUR_INV = await api(`/api/invoices/${id}`); renderReview(); }
+let CUR_INV = null, onlyIssues = false, ACK = false;
+async function pageInvoice(id) { if (CUR_INV?.id !== Number(id)) ACK = false; CUR_INV = await api(`/api/invoices/${id}`); renderReview(); }
 
 function optionsFor(l) {
   const seen = new Set(), opts = [];
@@ -869,10 +927,10 @@ function renderReview() {
       <div class="idx">${l.position}</div>
       <div class="nm-box"><div class="nm">${esc(l.raw_name)}</div><div class="meta">${meta}${chip(l.match_status)}<span class="conf" data-tip="Впевненість зіставлення${l.match_method ? " (" + esc(l.match_method) + ")" : ""}"><span class="meter ${l.match_status === "auto" ? "good" : l.match_status === "suggested" ? "warn" : "crit"}" style="--c:var(--${l.match_status === "auto" ? "good" : l.match_status === "suggested" ? "warn" : "crit"});--w:${Math.round(l.match_confidence * 100)}%"></span>${Math.round(l.match_confidence * 100)}%</span></div>
         ${l.warning ? `<div class="notice warn" style="margin-top:8px">${icon("alert", "sm")}<div class="small">${esc(l.warning)}</div></div>` : ""}</div>
-      <div class="pick-box">${target}</div>
+      <div class="pick-box">${target}<div class="l-cost"></div></div>
       <div class="qty"><span class="cap">К-сть</span>${fmt(l.qty, 3)} ${esc(l.unit || "")}${done && l.unit_factor && l.unit_factor !== 1 && l.product_unit ? `<div class="base-qty">→ ${fmt(l.base_qty, 3)} ${esc(l.product_unit)}</div>` : '<div class="base-qty"></div>'}</div>
       <div class="prc"><span class="cap">Ціна, <span class="cur-sym">${CUR[cur] || cur}</span></span>${fmt(l.price)}</div>
-      <div class="sum"><span class="cap">Сума, <span class="cur-sym">${CUR[cur] || cur}</span></span>${fmt(l.amount)}</div></div>`;
+      <div class="sum"><span class="cap">Сума, <span class="cur-sym">${CUR[cur] || cur}</span></span>${fmt(l.amount)}</div><div class="l-flags"></div></div>`;
   };
   const [stTxt, stC, stI] = STATUS[inv.status] || ["", "", "info"];
   const v = $("#view");
@@ -882,12 +940,12 @@ function renderReview() {
     <div class="grow" style="min-width:min(100%,220px)"><h1 style="font-size:20px">${esc(inv.supplier_name || "Постачальник не визначений")}</h1>
       <div class="mute small">ЄДРПОУ ${esc(inv.supplier_edrpou || "—")} · № ${esc(inv.number || "—")} · ${esc(inv.date || "без дати")} · ${inv.line_count} ${plural(inv.line_count, "рядок", "рядки", "рядків")}</div>
       <div class="row gap-s" style="margin-top:10px"><span class="mute small">Валюта</span>
-        <div class="seg-ctl" id="cur-ctl" role="group" aria-label="Валюта накладної" ${done ? "" : 'data-tip="Суми в накладній не перераховуються — змінюється лише валюта документа"'}>${["UAH", "EUR", "USD"].map(c => `<button data-cur="${c}" aria-pressed="${cur === c}" ${done ? "disabled" : ""}>${CUR[c]} ${c}</button>`).join("")}</div>${WH.length > 1 ? `<span class="mute small" style="margin-left:14px">Склад</span><select id="wh-pick" aria-label="Склад накладної" ${done ? "disabled" : ""}>${whOptions(inv)}</select>${whSourceChip(inv)}` : ""}</div></div>
+        <div class="seg-ctl" id="cur-ctl" role="group" aria-label="Валюта накладної" ${done ? "" : 'data-tip="Суми в накладній не перераховуються — змінюється лише валюта документа"'}>${["UAH", "EUR", "USD"].map(c => `<button data-cur="${c}" aria-pressed="${cur === c}" ${done ? "disabled" : ""}>${CUR[c]} ${c}</button>`).join("")}</div><span id="fx-box" class="row gap-s" style="margin-left:14px" ${cur === "UAH" ? "hidden" : ""}><span class="mute small">Курс до ₴</span><input id="fx-in" class="fx-in" type="text" inputmode="decimal" value="${inv.fx_rate ?? ""}" placeholder="напр. 41,5" aria-label="Курс валюти до гривні" ${done ? "disabled" : ""} data-tip="Потрібен для собівартості й перевірки цін; на суми в накладній не впливає"></span>${WH.length > 1 ? `<span class="mute small" style="margin-left:14px">Склад</span><select id="wh-pick" aria-label="Склад накладної" ${done ? "disabled" : ""}>${whOptions(inv)}</select>${whSourceChip(inv)}` : ""}</div></div>
     <div class="right rh-total"><div class="num" id="cur-total" style="font-size:24px;font-weight:700">${money(inv.total, cur)}</div>${chip(inv.status)}</div></div>
     ${(inv.warnings || []).map(w => `<div class="notice warn">${icon("alert", "sm")}<div>${esc(w)}</div></div>`).join("")}
     ${inv.sync_error ? `<div class="notice crit">${icon("x-circle", "sm")}<div><b>Помилка передачі в облік.</b> ${esc(inv.sync_error)}</div></div>` : ""}
     ${inv.status === "confirmed" ? `<div class="notice good">${icon("check-circle", "sm")}<div>Накладну оприбутковано${inv.external_doc_id ? ` · документ ${esc(inv.external_doc_id)}` : ""}. <a href="#/stock">Переглянути залишки →</a></div></div>` : ""}
-  </section>
+  <div id="anoms"></div></section>
   <div class="review" style="margin-top:16px">
     <aside class="card imgpane"><div class="zoombar"><span class="mute small grow">Оригінал</span>
       <button class="btn ghost icon sm" id="z-out" aria-label="Зменшити">${icon("zout", "sm")}</button><button class="btn ghost icon sm" id="z-in" aria-label="Збільшити">${icon("zin", "sm")}</button></div>
@@ -898,9 +956,12 @@ function renderReview() {
       <div class="lines-wrap"><div class="lines-head"><span>#</span><span>Як у накладній</span><span>Товар у каталозі</span><span>К-сть</span><span>Ціна, <span class="cur-sym">${CUR[cur] || cur}</span></span><span>Сума, <span class="cur-sym">${CUR[cur] || cur}</span></span></div>
       <div id="lines">${inv.lines.map(lineHtml).join("") || empty("file", "Рядків не знайдено", "Спробуйте зробити чіткіше фото.")}</div></div>
       <div class="actionbar">
-        ${!done && inv.status !== "sync_failed" ? `<button class="btn primary" id="confirm">${icon("check")}Підтвердити</button><button class="btn" id="confirm-new" data-tip="Невідомі рядки стануть новими товарами в каталозі">Підтвердити, невідомі → нові</button><button class="btn ghost danger" id="reject">Відхилити</button><span class="mute small grow right"><kbd>Ctrl</kbd>+<kbd>Enter</kbd></span>` : ""}
+        ${!done && inv.status !== "sync_failed" ? `<button class="btn primary" id="confirm">${icon("check")}Підтвердити</button><button class="btn" id="confirm-new" data-tip="Невідомі рядки стануть новими товарами в каталозі">Підтвердити, невідомі → нові</button><button class="btn ghost danger" id="reject">Відхилити</button><span class="mute small right hide-m" style="margin-left:auto;white-space:nowrap"><kbd>Ctrl</kbd>+<kbd>Enter</kbd></span>` : ""}
         ${inv.status === "sync_failed" ? `<button class="btn primary" id="retry">${icon("refresh")}Повторити передачу</button>` : ""}
-      </div></section></div>`;
+      </div>
+      <details class="hist" id="hist" style="margin-top:16px"><summary>${icon("history", "sm")} Історія накладної</summary><div id="hist-body" class="small mute" style="margin-top:10px">Завантаження…</div></details></section></div>`;
+  paintInsights();
+  $("#hist").addEventListener("toggle", async e => { if (e.target.open) { try { const r = await api(`/api/audit?invoice_id=${inv.id}&limit=100`); $("#hist-body").innerHTML = r.items.length ? timeline(r.items, false) : "Подій поки немає."; } catch (err) { $("#hist-body").textContent = err.message; } } });
 
   $$("#cur-ctl [data-cur]").forEach(b => b.onclick = async () => {
     const next = b.dataset.cur;
@@ -909,9 +970,19 @@ function renderReview() {
     CUR_INV.currency = next; applyCurrency();            // одразу показуємо, при помилці відкочуємо
     try {
       const upd = await api(`/api/invoices/${inv.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ currency: next }) });
-      CUR_INV = { ...CUR_INV, currency: upd.currency, warnings: upd.warnings };
+      CUR_INV = { ...CUR_INV, currency: upd.currency, warnings: upd.warnings, fx_rate: upd.fx_rate };
+      await reloadInsights();
       toast(`Валюту накладної змінено на ${next}`, "good", 2500);
     } catch (e) { CUR_INV.currency = prev; applyCurrency(); toast(e.message, "crit"); }
+  });
+  $("#fx-in")?.addEventListener("change", async e => {
+    const raw = e.target.value.trim().replace(",", "."), val = raw === "" ? null : Number(raw);
+    if (val !== null && !(val > 0)) { toast("Курс має бути додатним числом, напр. 41,5", "crit"); e.target.value = CUR_INV.fx_rate ?? ""; return; }
+    try {
+      const upd = await api(`/api/invoices/${inv.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fx_rate: val }) });
+      CUR_INV.fx_rate = upd.fx_rate; await reloadInsights();
+      toast(val === null ? "Курс прибрано" : `Курс ${CUR_INV.currency}→₴ збережено`, "good", 2500);
+    } catch (err) { toast(err.message, "crit"); e.target.value = CUR_INV.fx_rate ?? ""; }
   });
   $("#wh-pick")?.addEventListener("change", async e => {      // інший склад → рядки зіставляються заново з його каталогом
     try {
@@ -928,7 +999,7 @@ function renderReview() {
     const sel = $(".pick", row); if (!sel) return;
     const l = inv.lines.find(x => String(x.id) === row.dataset.line);
     if (l?.product_id) renderFactor(row, { factor: l.unit_factor, source: l.factor_source, needed: l.factor_needed, unit: l.unit, product_unit: l.product_unit });
-    sel.onchange = () => refreshFactor(row, inv.id);                    // інший товар → інша одиниця обліку → інше фасування
+    sel.onchange = () => { refreshFactor(row, inv.id); paintInsights(); };                    // інший товар → інша одиниця обліку → інше фасування
   });
   $$(".line", v).forEach(row => {
     const inp = $(".find", row), sel = $(".pick", row); if (!inp) return;
@@ -954,13 +1025,21 @@ function renderReview() {
       missing.forEach(r => { r.classList.add("flash"); r.hidden = false; });
       missing[0].scrollIntoView({ behavior: "smooth", block: "center" }); $(".f-input", missing[0]).focus(); return;
     }
+    if ((CUR_INV.anomalies || []).some(a => a.severity === "high") && !ACK) {       // серйозні підозри — спершу галочка «я перевірив»
+      toast("Спершу перевірте серйозні підозри й поставте галочку підтвердження", "crit", 6000);
+      $("#anoms")?.scrollIntoView({ behavior: "smooth", block: "center" }); $("#ack")?.focus(); return;
+    }
     $$(".actionbar .btn").forEach(b => b.disabled = true);
     try {
-      CUR_INV = await api(`/api/invoices/${inv.id}/confirm`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ decisions, create_missing: createMissing, factors }) });
+      CUR_INV = await api(`/api/invoices/${inv.id}/confirm`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ decisions, create_missing: createMissing, factors, ack_anomalies: ACK }) });
       toast(CUR_INV.status === "confirmed" ? "Накладну оприбутковано" : "Збережено, але передати в облік не вдалося", CUR_INV.status === "confirmed" ? "good" : "crit"); refreshBadge(); renderReview();
     } catch (e) {
       $$(".actionbar .btn").forEach(b => b.disabled = false);
-      if (e.status === 409) {
+      if (e.status === 409 && e.body?.needs_ack) {                           // після повторної перевірки з'явилися серйозні підозри
+        CUR_INV.anomalies = e.body.anomalies.concat((CUR_INV.anomalies || []).filter(a => a.severity !== "high")); ACK = false; paintInsights();
+        $("#anoms")?.scrollIntoView({ behavior: "smooth", block: "center" });
+        toast("Є серйозні підозри — перевірте їх і підтвердіть галочкою", "crit", 7000);
+      } else if (e.status === 409) {
         const ids = [...(e.body.line_ids || []), ...(e.body.factor_line_ids || [])];
         toast(e.body.line_ids?.length ? `Оберіть товар для ${e.body.line_ids.length} ${plural(e.body.line_ids.length, "рядка", "рядків", "рядків")} або натисніть «невідомі → нові»` : "Вкажіть фасування (скільки штук в ящику/упаковці)", "crit", 7000);
         ids.forEach(i => { const r = $(`.line[data-line="${i}"]`); r?.classList.add("flash"); r?.hidden && (r.hidden = false); });
@@ -1002,6 +1081,7 @@ function applyCurrency() {   // оновлюємо лише підписи: ви
   const c = CUR_INV.currency;
   $$(".cur-sym").forEach(e => { e.textContent = CUR[c] || c; });
   $("#cur-total").textContent = money(CUR_INV.total, c);
+  const fx = $("#fx-box"); if (fx) { fx.hidden = c === "UAH"; if (c === "UAH") { const i = $("#fx-in"); if (i) i.value = ""; } }
   $$("#cur-ctl [data-cur]").forEach(b => b.setAttribute("aria-pressed", b.dataset.cur === c));
 }
 function zoom(d) { const p = $("#pic"); const z = Math.min(3, Math.max(1, (+p.style.getPropertyValue("--z") || 1) + d)); p.style.setProperty("--z", z); p.style.cursor = z > 1 ? "zoom-out" : "zoom-in"; }
@@ -1086,6 +1166,156 @@ async function pageImpact() {
       ${total ? `<div class="seg-thin" role="img" aria-label="Розподіл рішень по рядках">${parts.filter(p => p[2]).map(p => `<i style="--c:var(${p[1]});flex:${p[2]}" data-tip="${esc(p[0])}: ${p[2]}"></i>`).join("")}</div>
       <div class="legend">${parts.map(p => `<div><span class="sw" style="--c:var(${p[1]})"></span>${esc(p[0])}<b>${p[2]} · ${total ? fmt(100 * p[2] / total, 0) : 0}%</b></div>`).join("")}</div>` : empty("chart", "Ще немає даних", "З'явиться після першої підтвердженої накладної.")}</section></div>
   <div class="notice info" style="margin-top:16px">${icon("info", "sm")}<div class="small">Модель часу — припущення: <b>${m.assumptions.manual_seconds_per_line} с</b> на ручне введення рядка і <b>${m.assumptions.review_seconds_per_line} с</b> на перевірку підказки. Змініть <code>MANUAL_SECONDS_PER_LINE</code> і <code>REVIEW_SECONDS_PER_LINE</code> у файлі .env під ваш бізнес.</div></div>`;
+}
+
+/* ============================== АНОМАЛІЇ, СОБІВАРТІСТЬ (перевірка накладної) ============================== */
+const SEV = { high: ["Серйозно", "crit", "x-circle"], medium: ["Увага", "warn", "alert"], info: ["До відома", "", "info"] };
+const anomChip = a => { const [t, c, i] = SEV[a.severity] || SEV.info; return `<span class="chip ${c}">${icon(i)}${t}</span>`; };
+function costText(inv, l, pv) {
+  if (pv) {
+    const u = esc(l.product_unit || "");
+    const parts = [`закупівля <b>${fmt(pv.unit_cost)} ₴</b>/${u}`];
+    parts.push(pv.avg_before != null ? `середня ${fmt(pv.avg_before)} → <b>${fmt(pv.avg_after)}</b>${pv.change_pct != null ? ` (${pv.change_pct > 0 ? "+" : ""}${fmt(pv.change_pct, 1)}%)` : ""}` : `перша партія: середня <b>${fmt(pv.avg_after)}</b>`);
+    if (pv.margin_after != null) parts.push(`маржа ${pv.margin_before != null ? fmt(pv.margin_before, 0) + "% → " : ""}<b>${fmt(pv.margin_after, 0)}%</b>`);
+    else if (pv.suggested_price) parts.push(`ціна з націнкою: ${fmt(pv.suggested_price)} ₴`);
+    return `<span class="small">${icon("coin", "sm")}${parts.join(" · ")}</span>`;
+  }
+  if (l.product_id && inv.currency !== "UAH" && !inv.fx_rate) return `<span class="small">${icon("coin", "sm")}Собівартість: вкажіть курс до ₴ — без нього середня ціна не оновиться</span>`;
+  return "";
+}
+function syncConfirm() {                              // серйозні підозри блокують підтвердження, доки не поставлено галочку
+  const need = (CUR_INV?.anomalies || []).some(a => a.severity === "high") && !ACK && !["confirmed", "rejected"].includes(CUR_INV?.status);
+  $$("#confirm, #confirm-new").forEach(b => { b.classList.toggle("need-ack", need); b.setAttribute("aria-disabled", need); b.title = need ? "Спершу підтвердіть, що перевірили серйозні підозри" : ""; });
+}
+function paintInsights() {
+  const inv = CUR_INV, done = ["confirmed", "rejected"].includes(inv.status), list = inv.anomalies || [], box = $("#anoms");
+  if (!box) return;
+  const high = list.filter(a => a.severity === "high");
+  if (!high.length) ACK = false;
+  box.innerHTML = list.length ? `<div class="anoms" role="region" aria-label="Підозрілі моменти"><div class="anoms-h">${icon("shield", "sm")}<b>${done ? "Було помічено" : "Перевірте перед оприбуткуванням"}</b><span class="mute small">${list.length} ${plural(list.length, "момент", "моменти", "моментів")}</span></div>
+    <ul>${list.map(a => `<li class="anom">${anomChip(a)}<span>${esc(a.message)}</span></li>`).join("")}</ul>
+    ${!done && high.length ? `<label class="ack"><input type="checkbox" id="ack" ${ACK ? "checked" : ""}><span>Я перевірив(-ла) серйозні підозри (${high.length}) і підтверджую оприбуткування. Це підтвердження потрапить у журнал.</span></label>` : ""}
+    ${done && inv.anomalies_acked_at ? `<div class="small mute" style="margin-top:8px">Підтверджено ${new Date(inv.anomalies_acked_at + "Z").toLocaleString("uk-UA")}</div>` : ""}</div>` : "";
+  $("#ack")?.addEventListener("change", e => { ACK = e.target.checked; syncConfirm(); });
+  $$(".line").forEach(row => {
+    const l = inv.lines.find(x => String(x.id) === row.dataset.line); if (!l) return;
+    $(".l-flags", row).innerHTML = list.filter(a => a.position === l.position).map(a => `<div class="l-flag">${anomChip(a)}<span class="small">${esc(a.message.replace(/^Рядок \d+:\s*/, ""))}</span></div>`).join("");
+    const sel = $(".pick", row), same = !sel || Number(sel.value) === l.product_id;
+    $(".l-cost", row).innerHTML = done || !same ? "" : costText(inv, l, l.cost_preview);
+  });
+  syncConfirm();
+}
+async function reloadInsights() {                      // оновлює підозри й собівартість, не чіпаючи вибрані в рядках товари
+  const fresh = await api(`/api/invoices/${CUR_INV.id}`);
+  CUR_INV.anomalies = fresh.anomalies; CUR_INV.fx_rate = fresh.fx_rate; CUR_INV.status = fresh.status;
+  fresh.lines.forEach(fl => { const l = CUR_INV.lines.find(x => x.id === fl.id); if (l) l.cost_preview = fl.cost_preview; });
+  applyCurrency(); paintInsights();
+}
+
+/* ============================== МАРЖА ============================== */
+let mgDays = 30, mgClass = "all", mgQ = "", mgSort = ["profit", -1];
+const pct = v => v == null ? "—" : `${fmt(v, 1)}%`;
+async function pageMargin() {
+  const m = await api(`/api/margin?days=${mgDays}${whq()}`);
+  const S = m.summary, view = $("#view"), items = m.items, showWh = CURW === "all" && WH.length > 1;
+  const kpi = (lbl, ic, val, sub) => `<div class="kpi"><div class="lbl">${icon(ic, "sm")}${lbl}</div><div class="val num">${val}</div><div class="sub">${sub}</div></div>`;
+  const notes = [];
+  if (S.revenue_estimated) notes.push("У частині продажів ціну не вказано — виручку оцінено за поточною ціною з картки товару.");
+  if (S.unknown_batches) notes.push(`${S.unknown_batches} ${plural(S.unknown_batches, "прихід", "приходи", "приходів")} без відомої собівартості (наприклад, накладна в EUR/USD без курсу) — у середню ціну не входять.`);
+  if (S.products_without_cost) notes.push(`${S.products_without_cost} ${plural(S.products_without_cost, "товар", "товари", "товарів")} без жодної закупівлі з відомою ціною — маржу не порахувати.`);
+  if (S.products_without_price) notes.push(`${S.products_without_price} ${plural(S.products_without_price, "товар", "товари", "товарів")} без ціни продажу — вкажіть її в таблиці нижче.`);
+  const earners = items.filter(r => r.class === "earner").sort((a, b) => b.profit - a.profit).slice(0, 6);
+  const churners = items.filter(r => ["churn", "frozen", "loss"].includes(r.class)).sort((a, b) => (b.capital || 0) - (a.capital || 0)).slice(0, 6);
+  const maxP = Math.max(1, ...earners.map(r => r.profit)), maxC = Math.max(1, ...churners.map(r => r.capital || 0));
+  const list = (rows, kind) => rows.length ? `<ul class="rank">${rows.map(r => `<li><span class="nm" title="${esc(r.name)}">${esc(r.name)}</span><b class="num">${kind === "e" ? money(r.profit, "UAH") : money(r.capital, "UAH")}</b>
+      <span class="bar" aria-hidden="true"><i style="--w:${Math.max(3, Math.round(100 * (kind === "e" ? r.profit / maxP : (r.capital || 0) / maxC))) }%;--c:var(${kind === "e" ? "--s3" : "--s4"})"></i></span>
+      <span class="why">${chip(r.class)} ${esc(r.reason || "")}${kind === "e" ? ` · маржа ${pct(r.margin_pct)}` : ""}</span></li>`).join("")}</ul>` : "";
+  view.innerHTML = pageHead("Маржа", "Що реально заробляє, а що лише крутить гроші", `<div class="seg-ctl" role="group" aria-label="Період">${[7, 30, 90].map(d => `<button data-d="${d}" aria-pressed="${mgDays === d}">${d} днів</button>`).join("")}</div>`) + `
+  <div class="kpis tight">${kpi("Виручка", "coin", money(S.revenue, "UAH"), `за ${mgDays} днів`)}${kpi("Прибуток", "up", money(S.profit, "UAH"), `виручка − собівартість проданого`)}${kpi("Маржа", "chart", pct(S.margin_pct), "прибуток / виручка")}${kpi("У запасах", "stack", money(S.capital, "UAH"), `за собівартістю`)}${kpi("Заморожено", "clock", money(S.frozen_capital, "UAH"), `товари без продажів`)}</div>
+  ${notes.map(n => `<div class="notice warn">${icon("alert", "sm")}<div class="small">${esc(n)}</div></div>`).join("")}
+  <div class="grid2" style="margin-top:16px">
+    <section class="card"><div class="card-head"><div class="grow"><h2>Реально заробляють</h2><p class="mute small">дають 80% прибутку · за ${mgDays} днів</p></div></div>${list(earners, "e") || empty("chart", "Поки нема з чого рахувати", "З'являться після продажів із відомою собівартістю й ціною.")}</section>
+    <section class="card"><div class="card-head"><div class="grow"><h2>Лише крутять гроші</h2><p class="mute small">низька маржа, збиток або заморожений капітал</p></div></div>${list(churners, "c") || empty("check-circle", "Усе працює на прибуток", "Товарів із низькою маржею чи без руху не знайдено.")}</section></div>
+  <section class="card" style="margin-top:16px"><div class="card-head"><div class="grow"><h2>Усі товари</h2><p class="mute small">метод: ${esc(S.method)}${m.since ? ` · з ${esc(m.since)}` : ""}</p></div>
+    <div class="field" style="min-width:220px"><span>${icon("search", "sm")}</span><input type="search" id="mg-q" placeholder="Пошук товару…" value="${esc(mgQ)}" aria-label="Пошук товару"></div></div>
+    <div class="row gap-s" id="mg-chips" style="margin-bottom:12px;gap:6px"></div><div class="scroll-x" id="mg-table"></div></section>`;
+
+  const classes = ["all", "earner", "churn", "frozen", "loss", "normal", "idle", "no_data"], count = c => c === "all" ? items.length : items.filter(r => r.class === c).length;
+  const th = (k, label, cls = "") => `<th class="sortable ${cls}" data-s="${k}" aria-sort="${mgSort[0] === k ? (mgSort[1] > 0 ? "ascending" : "descending") : "none"}" tabindex="0">${label}${mgSort[0] === k ? (mgSort[1] > 0 ? " ↑" : " ↓") : ""}</th>`;
+  const draw = () => {
+    $("#mg-chips").innerHTML = classes.filter(c => c === "all" || count(c)).map(c => `<button class="btn sm ${mgClass === c ? "primary" : ""}" data-c="${c}" aria-pressed="${mgClass === c}">${c === "all" ? "Усі" : STATUS[c][0]} <span class="${mgClass === c ? "" : "mute"}">${count(c)}</span></button>`).join("");
+    const q = mgQ.trim().toLowerCase(), [k, d] = mgSort;
+    const rows = items.filter(r => (mgClass === "all" || r.class === mgClass) && (!q || r.name.toLowerCase().includes(q) || (r.brand || "").toLowerCase().includes(q) || (r.sku || "").toLowerCase().includes(q)))
+      .sort((a, b) => { const x = a[k] ?? (d > 0 ? Infinity : -Infinity), y = b[k] ?? (d > 0 ? Infinity : -Infinity); return (typeof x === "string" ? x.localeCompare(y, "uk") : x - y) * d; });
+    $("#mg-table").innerHTML = rows.length ? `<table class="tbl"><thead><tr>${th("name", "Товар")}<th>Клас</th>${th("stock", "Залишок", "n hide-m")}${th("avg_cost", "Собівартість", "n")}${th("sale_price", "Ціна продажу", "n")}${th("markup_pct", "Націнка, %", "n hide-m")}${th("margin_pct", "Маржа", "n")}${th("profit", "Прибуток", "n")}</tr></thead><tbody>${rows.map(r => `<tr data-id="${r.product_id}">
+      <td style="font-weight:550;min-width:170px">${esc(r.name)}${r.brand ? ` <span class="tag">${esc(r.brand)}</span>` : ""}${showWh && r.warehouse ? `<div class="small mute" style="font-weight:400">${esc(r.warehouse)}</div>` : ""}</td><td>${chip(r.class)}</td>
+      <td class="n hide-m">${fmt(r.stock)} ${esc(r.unit)}${r.capital != null ? `<div class="small mute">${money(r.capital, "UAH")}</div>` : ""}</td><td class="n">${r.avg_cost == null ? "—" : fmt(r.avg_cost) + " ₴"}</td>
+      <td class="n"><input class="mg-in" data-f="sale_price" inputmode="decimal" value="${r.sale_price ?? ""}" placeholder="${r.suggested_price ? fmt(r.suggested_price) : "—"}" aria-label="Ціна продажу: ${esc(r.name)}">${r.suggested_price && r.sale_price !== r.suggested_price ? `<div><button class="btn ghost mg-apply" data-apply="${r.suggested_price}" data-tip="Ціна з націнкою ${fmt(r.markup_pct, 0)}% від собівартості">→ ${fmt(r.suggested_price)}</button></div>` : ""}</td>
+      <td class="n hide-m"><input class="mg-in" data-f="markup_pct" inputmode="decimal" value="${r.markup_own ?? ""}" placeholder="${r.markup_pct ?? "—"}" aria-label="Націнка: ${esc(r.name)}"></td>
+      <td class="n">${r.margin_pct != null ? pct(r.margin_pct) : r.list_margin_pct != null ? `<span class="mute" data-tip="За поточною ціною продажу (продажів не було)">${pct(r.list_margin_pct)}</span>` : "—"}</td>
+      <td class="n" style="font-weight:650">${r.sold_qty ? money(r.profit, "UAH") : "—"}</td></tr>`).join("")}</tbody></table>` : empty("search", "Нічого не знайдено", "Змініть фільтр або пошуковий запит.");
+    $$("#mg-chips [data-c]").forEach(b => b.onclick = () => { mgClass = b.dataset.c; draw(); });
+    $$("#mg-table th.sortable").forEach(h => { const go = () => { mgSort = [h.dataset.s, mgSort[0] === h.dataset.s ? -mgSort[1] : -1]; draw(); }; h.onclick = go; h.onkeydown = e => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), go()); });
+    const save = async (tr, body) => {
+      const r = items.find(x => x.product_id === Number(tr.dataset.id));
+      try {
+        const p = await api(`/api/products/${r.product_id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+        r.sale_price = p.sale_price; r.markup_own = p.markup_pct;                                  // оновлюємо локальні дані, щоб рядок не «відкотився»
+        if (r.avg_cost != null) { const mk = p.markup_pct ?? r.markup_pct; r.markup_pct = mk; r.suggested_price = mk != null ? Math.round(r.avg_cost * (1 + mk / 100) * 100) / 100 : null; r.list_margin_pct = p.sale_price ? Math.round((p.sale_price - r.avg_cost) / p.sale_price * 1000) / 10 : null; }
+        toast("Збережено", "good", 1800); draw();
+      } catch (e) { toast(e.message, "crit"); draw(); }
+    };
+    $$("#mg-table .mg-in").forEach(inp => inp.onchange = () => {
+      const raw = inp.value.trim().replace(",", "."), v = raw === "" ? null : Number(raw);
+      if (v !== null && !(v >= 0)) { toast("Введіть невід'ємне число", "crit"); return draw(); }
+      save(inp.closest("tr"), { [inp.dataset.f]: v });
+    });
+    $$("#mg-table [data-apply]").forEach(b => b.onclick = () => save(b.closest("tr"), { sale_price: Number(b.dataset.apply) }));
+  };
+  draw();
+  $("#mg-q").oninput = e => { mgQ = e.target.value; draw(); };
+  $$("[data-d]").forEach(b => b.onclick = () => { mgDays = +b.dataset.d; route(); });
+}
+
+/* ============================== ЖУРНАЛ ============================== */
+const ENT = { invoice: ["Накладні", "file"], product: ["Товари", "box"], warehouse: ["Склади", "stack"], movement: ["Рух товару", "refresh"] };
+const ACT_TONE = a => /reject|sync_failed/.test(a) ? "crit" : /anomaly_ack|currency|fx_rate|warehouse$|writeoff|adjustment/.test(a) ? "warn" : /confirm|create/.test(a) ? "good" : "";
+const FIELD = { name: "Назва", unit: "Одиниця", sku: "Артикул", brand: "Бренд", min_stock: "Мін. залишок", lead_time_days: "Строк поставки", warehouse_id: "Склад", active: "Активний", sale_price: "Ціна продажу", markup_pct: "Націнка, %",
+  default_markup_pct: "Типова націнка, %", color: "Колір", icon: "Іконка", is_default: "Основний", currency: "Валюта", fx_rate: "Курс до ₴", warehouse: "Склад", total: "Сума" };
+const val = v => v === null || v === undefined || v === "" ? "—" : typeof v === "boolean" ? (v ? "так" : "ні") : String(v);
+function detailsHtml(d) {
+  if (!d || !Object.keys(d).length) return "";
+  const rows = Object.entries(d).map(([k, v]) => Array.isArray(v) && v.length === 2 && !Array.isArray(v[0]) && typeof v[0] !== "object"
+    ? `<tr><td>${esc(FIELD[k] || k)}</td><td><del>${esc(val(v[0]))}</del> → <ins>${esc(val(v[1]))}</ins></td></tr>`
+    : `<tr><td>${esc(FIELD[k] || k)}</td><td>${esc(typeof v === "object" && v !== null ? JSON.stringify(v) : val(v))}</td></tr>`).join("");
+  return `<details class="tl-det"><summary>Подробиці</summary><table>${rows}</table></details>`;
+}
+function timeline(items, withInvoiceLink = true) {
+  let day = "";
+  return items.map(r => {
+    const dt = new Date(r.at + "Z"), d = dt.toLocaleDateString("uk-UA", { day: "numeric", month: "long", year: "numeric" });
+    const head = d !== day ? `<div class="tl-day">${esc(d)}</div>` : ""; day = d;
+    const [, ic] = ENT[r.entity] || ["", "info"], tone = ACT_TONE(r.action);
+    return `${head}<div class="tl-item"><span class="ico ${tone}">${icon(ic, "sm")}</span><div style="min-width:0"><div>${esc(r.summary)}</div>
+      <div class="tl-meta"><time datetime="${esc(r.at)}Z">${dt.toLocaleTimeString("uk-UA", { hour: "2-digit", minute: "2-digit" })}</time><span class="tag">${icon("history", "sm")} ${esc(r.actor)}</span>${withInvoiceLink && r.invoice_id ? `<a href="#/invoices/${r.invoice_id}">накладна №${r.invoice_id}</a>` : ""}</div>${detailsHtml(r.details)}</div></div>`;
+  }).join("");
+}
+let jEntity = "", jQ = "", jLimit = 50;
+async function pageJournal() {
+  const qs = () => `limit=${jLimit}${jEntity ? "&entity=" + jEntity : ""}${jQ.trim() ? "&q=" + encodeURIComponent(jQ.trim()) : ""}`;
+  const r = await api(`/api/audit?${qs()}`);
+  const view = $("#view"), me = localStorage.getItem("actor") || "";
+  view.innerHTML = pageHead("Журнал змін", "Хто, коли і що зробив із накладними, товарами та складами") + `
+  <div class="notice info" style="margin-bottom:16px">${icon("info", "sm")}<div class="small">Записи можна лише додавати — змінити чи видалити їх у системі не можна. Ім'я нижче — це <b>підпис для зручності</b>, а не вхід у систему: його може вказати будь-хто, хто відкрив панель.</div></div>
+  <section class="card"><div class="card-head"><div class="seg-ctl" role="group" aria-label="Розділ">${[["", "Усе"], ...Object.entries(ENT).map(([k, v]) => [k, v[0]])].map(([k, t]) => `<button data-e="${k}" aria-pressed="${jEntity === k}">${t}</button>`).join("")}</div>
+    <div class="grow"></div><div class="field" style="min-width:220px"><span>${icon("search", "sm")}</span><input type="search" id="j-q" placeholder="Пошук у журналі…" value="${esc(jQ)}" aria-label="Пошук у журналі"></div></div>
+    <div class="row gap-s small" style="margin-bottom:12px"><label for="actor">Ваше ім'я в журналі:</label><input id="actor" type="text" maxlength="60" value="${esc(me)}" placeholder="напр. Оксана" style="width:180px" autocomplete="off"></div>
+    <div id="j-list">${r.items.length ? timeline(r.items) : empty("history", "Записів поки немає", "Вони з'являться після першої накладної чи зміни в каталозі.")}</div>
+    ${r.total > r.items.length ? `<div style="margin-top:14px;text-align:center"><button class="btn" id="j-more">Показати ще (${r.total - r.items.length})</button></div>` : ""}</section>`;
+  $$("[data-e]").forEach(b => b.onclick = () => { jEntity = b.dataset.e; jLimit = 50; route(); });
+  let h; $("#j-q").oninput = e => { clearTimeout(h); h = setTimeout(async () => { jQ = e.target.value; jLimit = 50; await route(); const i = $("#j-q"); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 350); };
+  $("#actor").onchange = e => { localStorage.setItem("actor", e.target.value.trim()); toast(e.target.value.trim() ? `Наступні дії підписуватимуться як «${e.target.value.trim()}»` : "Підпис прибрано", "good", 2500); };
+  $("#j-more")?.addEventListener("click", () => { jLimit += 50; route(); });
 }
 
 /* ---------- Старт ---------- */

@@ -121,7 +121,7 @@ def update_warehouse(session: Session, warehouse_id: int, *, name: str | None = 
     diff = audit.changed(before, after)
     if diff:
         what = ("архівовано" if before["active"] and not w.active else "відновлено" if not before["active"] and w.active
-                else "зміни: " + ", ".join(diff))
+                else "змінено " + audit.labels(diff))
         audit.log(session, "warehouse.update", "warehouse", w.id, f"Склад «{w.name}»: {what}", diff)
     session.commit()
     return w

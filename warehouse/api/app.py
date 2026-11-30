@@ -296,7 +296,7 @@ def create_app(settings: Settings | None = None, extractor=None, ranker=None) ->
             setattr(p, key, value)
         diff = audit.changed(before, {k: getattr(p, k) for k in data})
         if diff:
-            audit.log(session, "product.update", "product", p.id, f"Товар «{p.name}»: змінено {', '.join(diff)}", diff)
+            audit.log(session, "product.update", "product", p.id, f"Товар «{p.name}»: змінено {audit.labels(diff)}", diff)
         session.commit()
         return product_to_dict(p)
 

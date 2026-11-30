@@ -14,7 +14,7 @@ from .. import audit
 from ..anomalies import detect as detect_anomalies
 from ..backends.base import BackendError, CatalogItem, InventoryBackend, ReceiptDoc, ReceiptLine
 from ..config import Settings
-from ..currency import CURRENCIES, normalize_currency
+from ..currency import CURRENCIES, normalize_currency, symbol
 from ..db import utcnow
 from ..extraction import InvoiceExtractor, prepare_image, validate_invoice
 from ..matching import ProductMatcher
@@ -158,7 +158,7 @@ class InvoiceService:
         self.s.commit()
         refresh_anomalies(self.s, inv, self.cfg)             # підозрілі моменти — ще до того, як щось потрапить у залишки
         audit.log(self.s, "invoice.ingest", "invoice", inv.id,
-                  f"Розпізнано накладну №{inv.number or inv.id} від «{inv.supplier_name or 'невідомого постачальника'}»: {len(inv.lines)} рядків",
+                  f"Розпізнано накладну №{inv.number or inv.id} від «{inv.supplier_name or 'невідомого постачальника'}»: {len(inv.lines)} {audit.plural(len(inv.lines), 'рядок', 'рядки', 'рядків')}",
                   {"source": source, "warehouse": inv.warehouse.name if inv.warehouse else None, "total": inv.total, "currency": inv.currency,
                    "anomalies": [a["code"] for a in inv.anomalies or []]}, invoice_id=inv.id)
         self.s.commit()
@@ -257,8 +257,8 @@ class InvoiceService:
         ok = inv.status == "confirmed"
         manual = [{"line": ln.position, "unit": ln.unit, "factor": ln.unit_factor} for ln in inv.lines if ln.factor_source == "manual"]
         audit.log(self.s, "invoice.confirm" if ok else "invoice.sync_failed", "invoice", inv.id,
-                  (f"Накладну №{inv.number or inv.id} від «{inv.supplier_name or '—'}» оприбутковано: {len(inv.lines)} рядків"
-                   + (f" на суму {inv.total:g} {inv.currency}" if inv.total else "")) if ok
+                  (f"Накладну №{inv.number or inv.id} від «{inv.supplier_name or '—'}» оприбутковано: {len(inv.lines)} {audit.plural(len(inv.lines), 'рядок', 'рядки', 'рядків')}"
+                   + (f" на суму {inv.total:,.2f} {symbol(inv.currency)}".replace(",", " ") if inv.total else "")) if ok
                   else f"Накладну №{inv.number or inv.id} збережено, але не передано в облік: {inv.sync_error}",
                   {"retry": was_retry, "warehouse": inv.warehouse.name if inv.warehouse else None,
                    "resolutions": {k: sum(1 for ln in inv.lines if (ln.resolution or "—") == k) for k in {(ln.resolution or "—") for ln in inv.lines}},

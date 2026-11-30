@@ -35,6 +35,20 @@ def log(session: Session, action: str, entity: str, entity_id: int | None = None
     return row
 
 
+FIELD_LABELS = {"name": "назва", "unit": "одиниця", "sku": "артикул", "brand": "бренд", "min_stock": "мін. залишок", "lead_time_days": "строк поставки",
+                "warehouse_id": "склад", "active": "активність", "sale_price": "ціна продажу", "markup_pct": "націнка", "default_markup_pct": "типова націнка",
+                "color": "колір", "icon": "іконка", "is_default": "основний склад"}
+
+
+def labels(fields) -> str:
+    return ", ".join(FIELD_LABELS.get(f, f) for f in fields)
+
+
+def plural(n: int, one: str, few: str, many: str) -> str:
+    m, d = abs(n) % 100, abs(n) % 10
+    return many if 10 < m < 20 else few if 1 < d < 5 else one if d == 1 else many
+
+
 def changed(old: dict[str, Any], new: dict[str, Any]) -> dict[str, list]:
     """{поле: [було, стало]} лише для змінених полів."""
     return {k: [old.get(k), v] for k, v in new.items() if old.get(k) != v}

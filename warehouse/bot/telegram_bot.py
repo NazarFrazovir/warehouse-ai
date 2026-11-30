@@ -25,7 +25,8 @@ from ..extraction.claude import build_extractor
 from ..forecast import compute_reorder
 from ..matching.ranker import ClaudeRanker
 from ..reports import stock_report
-from ..services import InvoiceService, NeedsDecision
+from .. import audit
+from ..services import AnomaliesNeedAck, InvoiceService, NeedsDecision
 
 log = logging.getLogger("warehouse.bot")
 
@@ -56,6 +57,15 @@ def format_invoice(inv: dict, max_lines: int = 25) -> str:
         out.append(f"… і ще {len(inv['lines']) - max_lines} рядків")
     for w in inv["warnings"]:
         out.append(f"\n⚠️ {e(w)}")
+    anomalies = [a for a in inv.get("anomalies") or [] if a["severity"] in ("high", "medium")]
+    if anomalies:
+        out.append("\n🔎 <b>Перевірте перед оприбуткуванням:</b>")
+        for a in anomalies[:6]:
+            out.append(f"{'🛑' if a['severity'] == 'high' else '⚠️'} {e(a['message'])}")
+        if len(anomalies) > 6:
+            out.append(f"… і ще {len(anomalies) - 6}")
+        if any(a["severity"] == "high" for a in anomalies):
+            out.append("<i>Серйозні підозри підтверджуються лише в панелі.</i>")
     return "\n".join(out)
 
 
@@ -168,7 +178,10 @@ class WarehouseBot:
         status = await msg.reply_text("⏳ Розпізнаю накладну…")
         data = bytes(await tg_file.download_as_bytearray())
 
+        actor = f"telegram:{update.effective_user.id}" if update.effective_user else "telegram"
+
         def work() -> dict:
+            audit.set_actor(actor)
             with self.SessionLocal() as s:
                 return invoice_to_dict(self._service(s).ingest(data, source="telegram"))
 
@@ -191,8 +204,10 @@ class WarehouseBot:
             return await q.answer("Немає доступу", show_alert=True)
         action, _, raw_id = q.data.partition(":")
         inv_id = int(raw_id)
+        actor = f"telegram:{update.effective_user.id}" if update.effective_user else "telegram"
 
         def work():
+            audit.set_actor(actor)
             with self.SessionLocal() as s:
                 svc = self._service(s)
                 if action in ("ok", "new"):
@@ -207,6 +222,8 @@ class WarehouseBot:
 
         try:
             inv = await asyncio.to_thread(work)
+        except AnomaliesNeedAck as exc:
+            return await q.answer(f"🛑 Є серйозні підозри ({len(exc.anomalies)}): {exc.anomalies[0]['message']}"[:190] + " Відкрийте панель, щоб перевірити й підтвердити.", show_alert=True)
         except NeedsDecision as exc:
             if exc.factor_line_ids and not exc.line_ids:
                 return await q.answer(f"У {len(exc.factor_line_ids)} рядк. потрібно вказати фасування (ящик → штуки) — відкрийте панель", show_alert=True)
