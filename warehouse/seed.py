@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from .db import utcnow
 from .evaluation import load_demo_catalog
-from .models import ADJUSTMENT, RECEIPT, SALE, Invoice, InvoiceLine, Product, StockMovement, Supplier
+from .models import ADJUSTMENT, RECEIPT, SALE, Invoice, InvoiceLine, Product, StockMovement, Supplier, Warehouse
 
 
 def seed_demo(session: Session, seed: int = 42) -> dict[str, int]:
@@ -21,9 +21,19 @@ def seed_demo(session: Session, seed: int = 42) -> dict[str, int]:
     supplier = Supplier(name='ТОВ "Галичина-Опт"', edrpou="12345678")
     session.add(supplier)
 
+    # склади: основний (наявний) перейменовуємо на «Продукти», решту створюємо
+    default = session.query(Warehouse).filter(Warehouse.is_default.is_(True)).one()
+    default.name = "Продукти"
+    warehouses = {"Продукти": default}
+    for name in ("Автозапчастини", "Інструмент і господарські"):
+        warehouses[name] = Warehouse(name=name)
+        session.add(warehouses[name])
+    session.flush()
+
     products: list[tuple[Product, dict]] = []
     for item in load_demo_catalog():
         p = Product(name=item["name"], unit=item["unit"], sku=item.get("sku"), brand=item.get("brand"),
+                    warehouse_id=warehouses[item.get("warehouse", "Продукти")].id,
                     lead_time_days=2 if item["avg_daily"] >= 10 else 3, min_stock=0)
         session.add(p)
         products.append((p, item))
@@ -45,7 +55,7 @@ def seed_demo(session: Session, seed: int = 42) -> dict[str, int]:
     # історія закупівель: у кількох товарів ціна росла — для звіту про зміну цін
     for n, (days_ago, bump) in enumerate([(25, 1.0), (12, 1.09)]):
         inv = Invoice(supplier_id=supplier.id, supplier_name=supplier.name, supplier_edrpou=supplier.edrpou,
-                      number=f"РН-{100 + n}", doc_date=(today - timedelta(days=days_ago)).date(), status="confirmed",
+                      number=f"РН-{100 + n}", warehouse_id=default.id, warehouse_source="chosen", doc_date=(today - timedelta(days=days_ago)).date(), status="confirmed",
                       source="demo", confirmed_at=utcnow(), warnings=[])
         for pos, (p, item) in enumerate(products[:6], 1):
             price = round(20 + 3.7 * pos + rng.random() * 4, 2) * (bump if pos <= 3 else 1.0)

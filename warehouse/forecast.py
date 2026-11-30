@@ -41,20 +41,25 @@ class ReorderItem:
     recommended_qty: int
     lead_time_days: int
     status: str  # out | reorder | ok
+    warehouse: str | None = None
 
     def to_dict(self) -> dict:
         return asdict(self)
 
 
 def compute_reorder(
-    session: Session, backend: InventoryBackend, settings: Settings, now: datetime | None = None
+    session: Session, backend: InventoryBackend, settings: Settings, now: datetime | None = None,
+    warehouse_id: int | None = None,
 ) -> list[ReorderItem]:
     now = now or utcnow()
     today = now.date()
     window = settings.forecast_window_days
     since = datetime.combine(today - timedelta(days=window - 1), datetime.min.time())
 
-    products = session.scalars(select(Product).where(Product.active.is_(True))).all()
+    pq = select(Product).where(Product.active.is_(True))
+    if warehouse_id is not None:
+        pq = pq.where(Product.warehouse_id == warehouse_id)
+    products = session.scalars(pq).all()
     by_backend_id = {bid: p for p in products if (bid := backend.id_of(p))}
     stock = backend.get_stock()
     moves = backend.get_movements(since)
@@ -111,6 +116,7 @@ def compute_reorder(
                 recommended_qty=rec,
                 lead_time_days=lead,
                 status=status,
+                warehouse=p.warehouse.name if p.warehouse else None,
             )
         )
     items.sort(key=lambda i: (STATUS_ORDER[i.status], i.days_left if i.days_left is not None else 1e9))

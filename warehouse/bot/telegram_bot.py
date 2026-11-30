@@ -41,6 +41,9 @@ def format_invoice(inv: dict, max_lines: int = 25) -> str:
     e = html.escape
     head = f"🧾 <b>{e(inv['supplier_name'] or 'Постачальник не визначений')}</b>\n"
     head += f"№ {e(inv['number'] or '—')} · {e(inv['date'] or '—')} · разом {_money(inv['total'])} {e(inv['currency'])}\n"
+    if inv.get("warehouse_name"):
+        how = {"auto": "визначено автоматично", "supplier": "за історією постачальника", "default": "за замовчуванням — перевірте"}.get(inv.get("warehouse_source"), "")
+        head += f"🏬 Склад: <b>{e(inv['warehouse_name'])}</b>" + (f" ({how})" if how else "") + "\n"
     out = [head]
     for ln in inv["lines"][:max_lines]:
         target = e(ln["product_name"]) if ln["product_name"] else "<i>товар не знайдено</i>"

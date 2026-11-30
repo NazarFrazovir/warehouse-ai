@@ -225,6 +225,15 @@
   @media (max-width:640px) { .rh-total { width:100%; display:flex; justify-content:space-between; align-items:center; text-align:left; } }
   .summary { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin:2px 0 14px; }
 
+  /* ---------- Склади ---------- */
+  .wh-pick { padding:0 4px 12px; } .wh-pick select { width:100%; font-weight:650; }
+  .wh-m { max-width:150px; min-height:36px !important; padding:4px 8px !important; font-weight:600; }
+  @media (max-width:430px) { .topbar .brand span:last-child { display:none; } }
+  .wh-strip { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px; margin-bottom:16px; }
+  .wh-tile { background:var(--surface); border:1px solid var(--grid); border-radius:14px; padding:14px 16px; text-align:left; cursor:pointer; display:flex; flex-direction:column; gap:4px; box-shadow:var(--shadow); }
+  .wh-tile:hover { border-color:var(--accent); } .wh-tile .lbl { font-weight:650; display:flex; gap:8px; align-items:center; }
+  .wh-card.archived { opacity:.65; }
+  #wh-pick { min-height:34px; padding:4px 10px; font-weight:600; }
   /* ---------- Підказки, тости ---------- */
   #tip { position:fixed; z-index:90; pointer-events:none; background:#191919; color:#fff; border-radius:9px; padding:8px 11px; font-size:13px; line-height:1.4; white-space:pre-line; max-width:260px; box-shadow:0 8px 24px rgba(0,0,0,.3); }
   :root[data-theme="dark"] #tip { background:#efefef; color:#191919; }
@@ -280,6 +289,7 @@
 <div class="app">
   <aside class="sidebar" aria-label="Головна навігація">
     <div class="brand"><span class="logo"><svg class="i"><use href="#i-box"/></svg></span><span>Склад</span></div>
+    <div class="wh-pick"><select id="wh-select" aria-label="Склад"></select></div>
     <button class="btn primary" id="add-btn" style="margin:0 4px 14px;width:calc(100% - 8px)"><svg class="i"><use href="#i-plus"/></svg>Додати накладну</button>
     <nav class="nav" id="nav">
       <a href="#/dashboard" data-r="dashboard"><svg class="i"><use href="#i-home"/></svg>Огляд</a>
@@ -289,6 +299,7 @@
       <a href="#/impact" data-r="impact"><svg class="i"><use href="#i-bolt"/></svg>Ефект</a>
     </nav>
     <div class="side-foot">
+      <a class="btn ghost sm" href="#/warehouses" style="justify-content:flex-start"><svg class="i sm"><use href="#i-box"/></svg>Керувати складами</a>
       <div class="env"><i></i><span id="env-label">…</span></div>
       <button class="btn ghost sm" id="theme-btn" aria-label="Змінити тему"><svg class="i sm"><use href="#i-auto"/></svg><span>Тема: авто</span></button>
     </div>
@@ -298,6 +309,7 @@
     <div id="demo-banner" hidden>⚠️ ДЕМО-РЕЖИМ: фото НЕ розпізнаються — завжди показується одна вшита накладна. Для справжнього розпізнавання: <b>EXTRACTOR=claude</b> + <b>ANTHROPIC_API_KEY</b> у файлі .env</div>
     <header class="topbar">
       <div class="brand"><span class="logo"><svg class="i"><use href="#i-box"/></svg></span><span>Склад</span></div>
+      <select id="wh-select-m" class="wh-m" aria-label="Склад"></select>
       <button class="btn ghost icon sm" id="theme-btn-m" aria-label="Змінити тему"><svg class="i"><use href="#i-auto"/></svg></button>
       <button class="btn primary sm" id="add-btn-m"><svg class="i sm"><use href="#i-plus"/></svg>Накладна</button>
     </header>
@@ -348,6 +360,9 @@ const STATUS = {
 const chip = s => { const [t, c, i] = STATUS[s] || [s, "", "info"]; return `<span class="chip ${c}">${icon(i)}${esc(t)}</span>`; };
 
 let KEY = localStorage.getItem("apikey") || "";
+let WH = [];                                              // активні склади (із лічильниками)
+let CURW = localStorage.getItem("wh") || "all";           // «all» або id складу: на нього діють усі сторінки й завантаження
+const whq = (sep = "&") => CURW !== "all" ? `${sep}warehouse_id=${CURW}` : "";
 let INFO = {};
 const busy = { n: 0, on() { if (++this.n === 1) $("#busy").classList.add("on"); }, off() { if (--this.n <= 0) { this.n = 0; $("#busy").classList.remove("on"); } } };
 
@@ -431,7 +446,7 @@ async function run(it, openAfter) {
   it.state = "work"; it.err = null; renderQueue();
   const fd = new FormData(); fd.append("file", it.file);
   try {
-    const inv = await api("/api/invoices", { method: "POST", body: fd });
+    const inv = await api("/api/invoices" + whq("?"), { method: "POST", body: fd });
     it.state = "done"; it.inv = inv; renderQueue(); refreshBadge();
     if (openAfter) { location.hash = `#/invoices/${inv.id}`; setTimeout(() => dismiss(it), 1500); }
     else if (/^#\/(invoices|dashboard)?$/.test(location.hash) || !location.hash) route();
@@ -463,7 +478,7 @@ const dropzone = () => `<div class="drop" id="drop"><span class="ico">${icon("up
   <div class="btns"><button class="btn primary" data-pick="camera">${icon("camera")}Сфотографувати</button><button class="btn" data-pick="gallery">${icon("image")}Обрати з галереї</button></div></div>`;
 function wireDrop(root) { $$("[data-pick]", root).forEach(b => b.onclick = () => pick(b.dataset.pick)); }
 async function refreshBadge() {
-  try { const l = await api("/api/invoices?limit=200"); const n = l.filter(i => ["needs_review", "ready", "sync_failed"].includes(i.status)).length;
+  try { const l = await api("/api/invoices?limit=200" + whq()); const n = l.filter(i => ["needs_review", "ready", "sync_failed"].includes(i.status)).length;
     for (const id of ["nav-badge", "tab-badge"]) { const b = $("#" + id); b.hidden = !n; b.textContent = n; } return l; } catch { return null; }
 }
 const daysMeter = a => {
@@ -473,9 +488,72 @@ const daysMeter = a => {
   return `<div class="dm"><div class="meter" style="--c:var(--${c});--w:${pct}%" role="img" aria-label="Запасу на ${esc(txt)}"></div><span class="num small">${txt}</span></div>`;
 };
 
+/* ---------- Склади ---------- */
+async function loadWarehouses() {
+  WH = await api("/api/warehouses");
+  if (CURW !== "all" && !WH.some(w => String(w.id) === String(CURW))) { CURW = "all"; localStorage.setItem("wh", "all"); }
+  renderWhSelect();
+}
+function renderWhSelect() {
+  const opts = `<option value="all">Усі склади</option>${WH.map(w => `<option value="${w.id}">${esc(w.name)}</option>`).join("")}<option value="__manage">⚙ Керувати складами…</option>`;
+  for (const id of ["wh-select", "wh-select-m"]) { const el = $("#" + id); el.innerHTML = opts; el.value = CURW; }
+}
+function setWarehouse(v) { CURW = String(v); localStorage.setItem("wh", CURW); renderWhSelect(); refreshBadge(); route(); }
+function onWhChange(e) { const v = e.target.value; if (v === "__manage") { e.target.value = CURW; location.hash = "#/warehouses"; return; } setWarehouse(v); }
+$("#wh-select").onchange = $("#wh-select-m").onchange = onWhChange;
+
+function whSourceChip(inv) {
+  if (WH.length < 2) return "";
+  const m = { auto: ["info", "визначено за вмістом накладної"], supplier: ["info", "за історією постачальника"], default: ["warn", "не вдалося визначити — перевірте"] }[inv.warehouse_source];
+  return m ? `<span class="chip ${m[0]}">${icon(m[0] === "warn" ? "alert" : "info")}${m[1]}</span>` : "";
+}
+function whOptions(inv) {
+  const list = WH.some(w => w.id === inv.warehouse_id) ? WH : [...WH, { id: inv.warehouse_id, name: inv.warehouse_name }];
+  return list.map(w => `<option value="${w.id}" ${w.id === inv.warehouse_id ? "selected" : ""}>${esc(w.name)}</option>`).join("");
+}
+function warehouseStrip() {
+  if (WH.length < 2 || CURW !== "all") return "";
+  return `<div class="wh-strip">${WH.map(w => `<button class="wh-tile" data-wh="${w.id}"><span class="lbl">${icon("box", "sm")}${esc(w.name)}${w.is_default ? ' <span class="tag">основний</span>' : ""}</span>
+    <span class="small mute">${w.products} ${plural(w.products, "товар", "товари", "товарів")} · ${w.invoices_pending} на перевірці${w.alerts ? ` · <b>${w.alerts}</b> до замовлення` : ""}</span></button>`).join("")}</div>`;
+}
+
+async function pageWarehouses() {
+  const list = await api("/api/warehouses?archived=true");
+  const view = $("#view");
+  const card = w => `<div class="card wh-card ${w.active ? "" : "archived"}" data-id="${w.id}">
+    <div class="row" style="flex-wrap:nowrap"><span class="ico">${icon("box")}</span>
+      <div class="grow"><div class="row" style="gap:8px"><h2>${esc(w.name)}</h2>${w.is_default ? `<span class="chip info">${icon("check-circle")}Основний</span>` : ""}${w.active ? "" : '<span class="chip">Архів</span>'}</div>
+        <div class="small mute">${w.products} ${plural(w.products, "товар", "товари", "товарів")} · ${w.invoices_total} ${plural(w.invoices_total, "накладна", "накладні", "накладних")}${w.invoices_pending ? ` · ${w.invoices_pending} чекають на перевірку` : ""}${w.alerts ? ` · ${w.alerts} до замовлення` : ""}</div></div></div>
+    <div class="row gap-s" style="margin-top:12px">${w.active
+      ? `<button class="btn sm" data-a="open">Відкрити</button><button class="btn sm" data-a="rename">Перейменувати</button>${w.is_default ? "" : '<button class="btn sm" data-a="default">Зробити основним</button><button class="btn sm ghost danger" data-a="archive">Архівувати</button>'}`
+      : '<button class="btn sm" data-a="restore">Відновити</button>'}</div></div>`;
+  view.innerHTML = pageHead("Склади", "Окремі каталоги, накладні та залишки: автозапчастини, продукти, інструмент…") + `
+  <div class="notice info" style="margin-bottom:16px">${icon("info", "sm")}<div class="small">Накладна потрапляє на склад, обраний угорі. У режимі <b>«Усі склади»</b> склад визначається автоматично — за вмістом накладної
+    та за історією постачальника. Рядки зіставляються лише з каталогом свого складу, а залишки й алерти рахуються окремо. Склад накладної можна змінити в перевірці.</div></div>
+  <section class="card" style="margin-bottom:16px"><form id="wh-new" class="row" style="gap:10px"><div class="grow" style="min-width:220px"><input type="text" id="wh-name" maxlength="80" style="width:100%" placeholder="Назва нового складу, напр. «Автозапчастини»" aria-label="Назва складу"></div>
+    <button class="btn primary" type="submit">${icon("plus", "sm")}Створити склад</button></form></section>
+  <div class="stack">${list.map(card).join("")}</div>`;
+
+  const refresh = async () => { await loadWarehouses(); route(); };
+  $("#wh-new").onsubmit = async e => {
+    e.preventDefault(); const name = $("#wh-name").value.trim(); if (!name) return;
+    try { const w = await api("/api/warehouses", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }) }); toast(`Склад «${w.name}» створено`, "good", 2500); await refresh(); }
+    catch (err) { toast(err.message, "crit"); }
+  };
+  $$(".wh-card [data-a]").forEach(b => b.onclick = async () => {
+    const w = list.find(x => String(x.id) === b.closest(".wh-card").dataset.id), a = b.dataset.a;
+    const patch = async body => { try { await api(`/api/warehouses/${w.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); await refresh(); } catch (err) { toast(err.message, "crit"); } };
+    if (a === "open") { setWarehouse(w.id); location.hash = "#/dashboard"; }
+    else if (a === "rename") { const n = prompt("Нова назва складу", w.name); if (n && n.trim() && n.trim() !== w.name) patch({ name: n.trim() }); }
+    else if (a === "default") patch({ is_default: true });
+    else if (a === "restore") patch({ active: true });
+    else if (a === "archive") { if (confirm(`Архівувати склад «${w.name}»? Товари й накладні збережуться, але склад зникне з перемикача.`)) patch({ active: false }); }
+  });
+}
+
 /* ---------- Роутер ---------- */
 let blobUrl = null;
-const pages = { dashboard: pageDashboard, invoices: pageInvoices, invoice: pageInvoice, stock: pageStock, reports: pageReports, impact: pageImpact };
+const pages = { dashboard: pageDashboard, invoices: pageInvoices, invoice: pageInvoice, stock: pageStock, reports: pageReports, impact: pageImpact, warehouses: pageWarehouses };
 async function route() {
   const [name, arg] = (location.hash.replace(/^#\/?/, "") || "dashboard").split("/");
   const key = name === "invoices" && arg ? "invoice" : name in pages ? name : "dashboard";
@@ -486,21 +564,22 @@ async function route() {
   closeMenu();
   try { await pages[key](arg); } catch (e) { view.innerHTML = `<div class="card">${empty("alert", "Не вдалося завантажити", e.message)}</div>`; }
   view.classList.remove("refetch");
-  document.title = ({ dashboard: "Огляд", invoices: "Накладні", invoice: "Перевірка накладної", stock: "Залишки", reports: "Звіти", impact: "Ефект" })[key] + " · Склад";
+  document.title = ({ dashboard: "Огляд", invoices: "Накладні", invoice: "Перевірка накладної", stock: "Залишки", reports: "Звіти", impact: "Ефект", warehouses: "Склади" })[key] + " · Склад";
   if (view.dataset.scrolled !== location.hash) { scrollTo({ top: 0 }); view.dataset.scrolled = location.hash; }
 }
 addEventListener("hashchange", route);
 
 /* ============================== ОГЛЯД ============================== */
 async function pageDashboard() {
-  const [li, la, lm, ls] = await Promise.allSettled([api("/api/invoices?limit=200"), api("/api/alerts"), api("/api/reports/metrics"), api("/api/reports/spend?days=30")]);
+  const [li, la, lm, ls, lw] = await Promise.allSettled([api("/api/invoices?limit=200" + whq()), api("/api/alerts" + whq("?")), api("/api/reports/metrics" + whq("?")), api("/api/reports/spend?days=30" + whq()), api("/api/warehouses")]);
   const invs = li.value || [], alerts = la.value, m = lm.value, spend = ls.value || [];
+  if (lw.value) { WH = lw.value; renderWhSelect(); }
   const pending = invs.filter(i => ["needs_review", "ready", "sync_failed"].includes(i.status));
   const out = (alerts || []).filter(a => a.status === "out").length;
   const kpi = (href, ic, label, val, sub) => `<a class="kpi" href="${href}"><div class="lbl">${icon(ic, "sm")}${esc(label)}</div><div class="val">${val}</div><div class="sub">${sub}</div></a>`;
   const v = $("#view");
   v.innerHTML = pageHead("Огляд", "Що потребує вашої уваги сьогодні") + `
-  <div class="kpis">
+  ${warehouseStrip()}<div class="kpis">
     ${kpi("#/invoices", "file", "Чекають на перевірку", fmt(pending.length, 0), `${pending.filter(i => i.status === "ready").length} готові в один клік`)}
     ${kpi("#/stock", "alert", "Потрібно дозамовити", alerts ? fmt(alerts.length, 0) : "—", alerts ? (out ? `${chipText("crit", out + " вже закінчились")}` : "закінчених позицій немає") : "залишки недоступні")}
     ${kpi("#/impact", "auto", "Автозіставлення", m?.auto_match_rate_pct == null ? "—" : fmt(m.auto_match_rate_pct, 0) + "%", m?.auto_precision_pct == null ? "ще немає даних" : `точність авто: ${fmt(m.auto_precision_pct, 0)}%`)}
@@ -516,6 +595,7 @@ async function pageDashboard() {
   </div>
   <section class="card" style="margin-top:16px"><div class="card-head"><div class="grow"><h2>Витрати по постачальниках</h2><p class="mute small">за останні 30 днів</p></div></div>${spendBars(spend, 5)}</section>`;
   wireDrop(v); refreshBadge();
+  $$("[data-wh]", v).forEach(b => b.onclick = () => setWarehouse(b.dataset.wh));
 }
 const chipText = (c, t) => `<span class="chip ${c}">${icon(c === "crit" ? "x-circle" : "alert")}${esc(t)}</span>`;
 
@@ -525,7 +605,7 @@ function invoiceRow(i) {
   return `<a class="list-item" href="#/invoices/${i.id}"><span class="ico ${c}">${icon(ic)}</span>
     <div class="grow"><div class="row" style="flex-wrap:nowrap;gap:10px"><div class="grow clip" style="font-weight:600">${esc(i.supplier_name || "Постачальник не визначений")}</div><span class="num" style="font-weight:650;white-space:nowrap">${money(i.total, i.currency)}</span></div>
     <div class="small mute clip">№ ${esc(i.number || "—")} · ${esc(i.date || "без дати")} · ${i.line_count} ${plural(i.line_count, "рядок", "рядки", "рядків")}</div>
-    <div class="row gap-s" style="margin-top:6px;gap:6px">${chip(i.status)}${attn}</div></div></a>`;
+    <div class="row gap-s" style="margin-top:6px;gap:6px">${chip(i.status)}${attn}${WH.length > 1 && i.warehouse_name ? `<span class="tag">🏬 ${esc(i.warehouse_name)}</span>` : ""}</div></div></a>`;
 }
 
 function spendBars(spend, limit = 8) {
@@ -544,7 +624,7 @@ function barGroup(all, cur, limit) {
 /* ============================== НАКЛАДНІ ============================== */
 let invFilter = "all", invQuery = "";
 async function pageInvoices() {
-  const list = await api("/api/invoices?limit=200");
+  const list = await api("/api/invoices?limit=200" + whq());
   const view = $("#view");
   const pending = s => ["needs_review", "ready", "sync_failed"].includes(s);
   const counts = { all: list.length, review: list.filter(i => pending(i.status)).length, done: list.filter(i => i.status === "confirmed").length, rejected: list.filter(i => i.status === "rejected").length };
@@ -603,7 +683,7 @@ function renderReview() {
     <div class="grow" style="min-width:min(100%,220px)"><h1 style="font-size:20px">${esc(inv.supplier_name || "Постачальник не визначений")}</h1>
       <div class="mute small">ЄДРПОУ ${esc(inv.supplier_edrpou || "—")} · № ${esc(inv.number || "—")} · ${esc(inv.date || "без дати")} · ${inv.line_count} ${plural(inv.line_count, "рядок", "рядки", "рядків")}</div>
       <div class="row gap-s" style="margin-top:10px"><span class="mute small">Валюта</span>
-        <div class="seg-ctl" id="cur-ctl" role="group" aria-label="Валюта накладної" ${done ? "" : 'data-tip="Суми в накладній не перераховуються — змінюється лише валюта документа"'}>${["UAH", "EUR", "USD"].map(c => `<button data-cur="${c}" aria-pressed="${cur === c}" ${done ? "disabled" : ""}>${CUR[c]} ${c}</button>`).join("")}</div></div></div>
+        <div class="seg-ctl" id="cur-ctl" role="group" aria-label="Валюта накладної" ${done ? "" : 'data-tip="Суми в накладній не перераховуються — змінюється лише валюта документа"'}>${["UAH", "EUR", "USD"].map(c => `<button data-cur="${c}" aria-pressed="${cur === c}" ${done ? "disabled" : ""}>${CUR[c]} ${c}</button>`).join("")}</div>${WH.length > 1 ? `<span class="mute small" style="margin-left:14px">Склад</span><select id="wh-pick" aria-label="Склад накладної" ${done ? "disabled" : ""}>${whOptions(inv)}</select>${whSourceChip(inv)}` : ""}</div></div>
     <div class="right rh-total"><div class="num" id="cur-total" style="font-size:24px;font-weight:700">${money(inv.total, cur)}</div>${chip(inv.status)}</div></div>
     ${(inv.warnings || []).map(w => `<div class="notice warn">${icon("alert", "sm")}<div>${esc(w)}</div></div>`).join("")}
     ${inv.sync_error ? `<div class="notice crit">${icon("x-circle", "sm")}<div><b>Помилка передачі в облік.</b> ${esc(inv.sync_error)}</div></div>` : ""}
@@ -634,6 +714,12 @@ function renderReview() {
       toast(`Валюту накладної змінено на ${next}`, "good", 2500);
     } catch (e) { CUR_INV.currency = prev; applyCurrency(); toast(e.message, "crit"); }
   });
+  $("#wh-pick")?.addEventListener("change", async e => {      // інший склад → рядки зіставляються заново з його каталогом
+    try {
+      CUR_INV = await api(`/api/invoices/${inv.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ warehouse_id: Number(e.target.value) }) });
+      toast(`Накладну перенесено на склад «${CUR_INV.warehouse_name}» — рядки зіставлено заново`, "good", 4000); refreshBadge(); renderReview();
+    } catch (err) { toast(err.message, "crit"); e.target.value = CUR_INV.warehouse_id; }
+  });
   $("#z-in").onclick = () => zoom(.5); $("#z-out").onclick = () => zoom(-.5);
   $("#pic").onclick = e => { const z = +e.target.style.getPropertyValue("--z"); e.target.style.setProperty("--z", z > 1 ? 1 : 2.2); e.target.style.cursor = z > 1 ? "zoom-in" : "zoom-out"; };
   fetch(`/api/invoices/${inv.id}/image`, { headers: { "X-API-Key": KEY } }).then(r => r.ok ? r.blob() : null).then(b => { if (b && $("#pic")) { blobUrl = URL.createObjectURL(b); $("#pic").src = blobUrl; } });
@@ -649,7 +735,7 @@ function renderReview() {
     const inp = $(".find", row), sel = $(".pick", row); if (!inp) return;
     let h; inp.oninput = () => { clearTimeout(h); h = setTimeout(async () => {
       if (inp.value.trim().length < 2) return;
-      const found = await api("/api/products?q=" + encodeURIComponent(inp.value));
+      const found = await api("/api/products?q=" + encodeURIComponent(inp.value) + (inv.warehouse_id ? "&warehouse_id=" + inv.warehouse_id : ""));
       found.forEach(p => { if (![...sel.options].some(o => o.value == p.id)) sel.add(new Option(`${p.name}${p.brand ? " · " + p.brand : ""}`, p.id), 1); });
       if (found[0]) { sel.value = found[0].id; refreshFactor(row, inv.id); } else toast("Такого товару в каталозі немає — оберіть «Створити новий»");
     }, 300); };
@@ -725,9 +811,10 @@ document.addEventListener("keydown", e => { if ((e.ctrlKey || e.metaKey) && e.ke
 /* ============================== ЗАЛИШКИ ============================== */
 let stockTab = "alerts", stockQ = "", alertFilter = "problem", sort = { alerts: ["days_left", 1], stock: ["name", 1] };
 async function pageStock() {
-  const [alerts, stock] = await Promise.all([api("/api/alerts?all=true"), api("/api/stock")]);
+  const [alerts, stock] = await Promise.all([api("/api/alerts?all=true" + whq()), api("/api/stock" + whq("?"))]);
   const view = $("#view");
   const bad = alerts.filter(a => a.status !== "ok");
+  const showWh = CURW === "all" && WH.length > 1;
   view.innerHTML = pageHead("Залишки", "Що закінчується й скільки замовляти", `<div class="row gap-s"><button class="btn sm" id="copy-order" ${bad.length ? "" : "disabled"}>${icon("copy", "sm")}Копіювати замовлення</button><button class="btn sm" id="csv" ${bad.length ? "" : "disabled"}>${icon("download", "sm")}CSV</button></div>`) + `
   <section class="card"><div class="card-head">
     <div class="seg-ctl" role="group" aria-label="Розділ"><button data-t="alerts" aria-pressed="${stockTab === "alerts"}">Дозамовлення <span class="mute">${bad.length}</span></button><button data-t="stock" aria-pressed="${stockTab === "stock"}">Усі залишки <span class="mute">${stock.length}</span></button></div>
@@ -742,11 +829,11 @@ async function pageStock() {
     let html;
     if (stockTab === "alerts") {
       const rows = sortBy(alerts.filter(a => (alertFilter === "all" || a.status !== "ok") && (!q || a.name.toLowerCase().includes(q))), "alerts");
-      html = rows.length ? `<table class="tbl"><thead><tr>${th("alerts", "name", "Товар")}<th>Статус</th>${th("alerts", "stock", "Залишок", "n hide-m")}${th("alerts", "avg_daily", "Витрата/добу", "n hide-m")}${th("alerts", "days_left", "Вистачить на")}${th("alerts", "recommended_qty", "Замовити", "n")}</tr></thead><tbody>${rows.map(a => `<tr><td style="font-weight:550">${esc(a.name)}</td><td>${chip(a.status)}</td><td class="n hide-m">${fmt(a.stock)} ${esc(a.unit)}</td><td class="n hide-m">${fmt(a.avg_daily)}</td><td>${daysMeter(a)}</td><td class="n" style="font-weight:700">${a.recommended_qty ? fmt(a.recommended_qty, 0) + " " + esc(a.unit) : "—"}</td></tr>`).join("")}</tbody></table>`
+      html = rows.length ? `<table class="tbl"><thead><tr>${th("alerts", "name", "Товар")}${showWh ? "<th>Склад</th>" : ""}<th>Статус</th>${th("alerts", "stock", "Залишок", "n hide-m")}${th("alerts", "avg_daily", "Витрата/добу", "n hide-m")}${th("alerts", "days_left", "Вистачить на")}${th("alerts", "recommended_qty", "Замовити", "n")}</tr></thead><tbody>${rows.map(a => `<tr><td style="font-weight:550">${esc(a.name)}</td>${showWh ? `<td class="mute small">${esc(a.warehouse || "")}</td>` : ""}<td>${chip(a.status)}</td><td class="n hide-m">${fmt(a.stock)} ${esc(a.unit)}</td><td class="n hide-m">${fmt(a.avg_daily)}</td><td>${daysMeter(a)}</td><td class="n" style="font-weight:700">${a.recommended_qty ? fmt(a.recommended_qty, 0) + " " + esc(a.unit) : "—"}</td></tr>`).join("")}</tbody></table>`
         : empty("check-circle", "Усе в нормі", "Дозамовляти поки нічого не потрібно.");
     } else {
       const rows = sortBy(stock.filter(s => !q || s.name.toLowerCase().includes(q)), "stock");
-      html = rows.length ? `<table class="tbl"><thead><tr>${th("stock", "name", "Товар")}${th("stock", "stock", "Залишок", "n")}${th("stock", "last_price", "Остання ціна", "n hide-m")}${th("stock", "value", "Вартість", "n")}</tr></thead><tbody>${rows.map(s => `<tr><td style="font-weight:550">${esc(s.name)}</td><td class="n">${fmt(s.stock)} ${esc(s.unit)}</td><td class="n hide-m">${s.last_price == null ? "—" : fmt(s.last_price) + " " + (CUR[s.currency] || "")}</td><td class="n">${s.value == null ? "—" : fmt(s.value) + " " + (CUR[s.currency] || "")}</td></tr>`).join("")}</tbody></table>` : empty("search", "Нічого не знайдено", "Змініть пошуковий запит.");
+      html = rows.length ? `<table class="tbl"><thead><tr>${th("stock", "name", "Товар")}${showWh ? "<th>Склад</th>" : ""}${th("stock", "stock", "Залишок", "n")}${th("stock", "last_price", "Остання ціна", "n hide-m")}${th("stock", "value", "Вартість", "n")}</tr></thead><tbody>${rows.map(s => `<tr><td style="font-weight:550">${esc(s.name)}</td>${showWh ? `<td class="mute small">${esc(s.warehouse || "")}</td>` : ""}<td class="n">${fmt(s.stock)} ${esc(s.unit)}</td><td class="n hide-m">${s.last_price == null ? "—" : fmt(s.last_price) + " " + (CUR[s.currency] || "")}</td><td class="n">${s.value == null ? "—" : fmt(s.value) + " " + (CUR[s.currency] || "")}</td></tr>`).join("")}</tbody></table>` : empty("search", "Нічого не знайдено", "Змініть пошуковий запит.");
     }
     $("#st-table").innerHTML = html;
     $$("#st-table th.sortable").forEach(h => { const go = () => { const [k, d] = sort[stockTab === "alerts" ? "alerts" : "stock"]; sort[stockTab === "alerts" ? "alerts" : "stock"] = [h.dataset.s, k === h.dataset.s ? -d : 1]; draw(); }; h.onclick = go; h.onkeydown = e => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), go()); });
@@ -771,7 +858,7 @@ async function pageStock() {
 let repDays = 30, repPct = 5;
 async function pageReports() {
   const get = p => api(p).catch(e => ({ __err: e.message }));
-  const [sp, pc, dd] = await Promise.all([get(`/api/reports/spend?days=${repDays}`), get(`/api/reports/price-changes?min_pct=${repPct}`), get(`/api/reports/dead-stock?days=${Math.max(repDays, 30)}`)]);
+  const [sp, pc, dd] = await Promise.all([get(`/api/reports/spend?days=${repDays}${whq()}`), get(`/api/reports/price-changes?min_pct=${repPct}${whq()}`), get(`/api/reports/dead-stock?days=${Math.max(repDays, 30)}${whq()}`)]);
   const view = $("#view");
   const filters = `<div class="row" style="margin-bottom:16px"><div class="seg-ctl" role="group" aria-label="Період">${[7, 30, 90].map(d => `<button data-d="${d}" aria-pressed="${repDays === d}">${d} днів</button>`).join("")}</div>
     <label class="row gap-s small mute">Зміна ціни від <select id="pct" aria-label="Мінімальна зміна ціни">${[2, 5, 10, 20].map(p => `<option ${p === repPct ? "selected" : ""} value="${p}">${p}%</option>`).join("")}</select></label></div>`;
@@ -786,7 +873,7 @@ async function pageReports() {
 
 /* ============================== ЕФЕКТ ============================== */
 async function pageImpact() {
-  const m = await api("/api/reports/metrics");
+  const m = await api("/api/reports/metrics" + whq("?"));
   const view = $("#view");
   const parts = [["accepted", "Підказку прийнято", "--s1"], ["corrected", "Виправлено вручну", "--s2"], ["new_product", "Створено новий товар", "--s3"], ["skipped", "Пропущено", "--s4"]].map(([k, t, c]) => [t, c, m["lines_" + (k === "new_product" ? "new_product" : k)] ?? 0]);
   const total = parts.reduce((s, p) => s + p[2], 0);
@@ -805,6 +892,7 @@ async function pageImpact() {
 /* ---------- Старт ---------- */
 (async () => {
   try { INFO = await api("/api/info"); $("#env-label").textContent = ({ native: "Власний облік", onec_odata: "1С · OData", onec_file: "1С · файли" })[INFO.backend] || INFO.backend; if (INFO.extractor === "mock") $("#demo-banner").hidden = false; } catch {}
+  try { await loadWarehouses(); } catch {}
   route(); refreshBadge();
 })();
 </script>

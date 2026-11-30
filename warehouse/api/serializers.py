@@ -6,7 +6,7 @@ from ..models import Invoice, InvoiceLine, Product
 def product_to_dict(p: Product) -> dict:
     return {
         "id": p.id, "name": p.name, "unit": p.unit, "barcode": p.barcode, "sku": p.sku, "brand": p.brand,
-        "category": p.category, "min_stock": p.min_stock, "lead_time_days": p.lead_time_days,
+        "category": p.category, "warehouse_id": p.warehouse_id, "min_stock": p.min_stock, "lead_time_days": p.lead_time_days,
         "external_id": p.external_id,
     }
 
@@ -34,6 +34,8 @@ def invoice_to_dict(inv: Invoice, lines: bool = True) -> dict:
         "supplier_name": inv.supplier_name, "supplier_edrpou": inv.supplier_edrpou, "supplier_id": inv.supplier_id,
         "number": inv.number, "date": inv.doc_date.isoformat() if inv.doc_date else None,
         "total": inv.total, "currency": inv.currency,
+        "warehouse_id": inv.warehouse_id, "warehouse_name": inv.warehouse.name if inv.warehouse else None,
+        "warehouse_source": inv.warehouse_source,
         "warnings": inv.warnings or [], "external_doc_id": inv.external_doc_id, "sync_error": inv.sync_error,
         "created_at": inv.created_at.isoformat(), "line_count": len(inv.lines),
         "needs_attention": sum(1 for ln in inv.lines if ln.match_status != "auto" or ln.warning),

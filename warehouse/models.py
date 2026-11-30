@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 
-from sqlalchemy import JSON, Boolean, Date, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint, event
+from sqlalchemy import JSON, Boolean, Date, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint, event, select
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .db import Base, utcnow
@@ -13,6 +13,18 @@ SALE = "sale"                # продаж
 WRITEOFF = "writeoff"        # списання (брак, термін придатності)
 ADJUSTMENT = "adjustment"    # інвентаризація (±)
 OUTGOING_KINDS = (SALE, WRITEOFF)
+
+
+class Warehouse(Base):
+    """Склад = окремий каталог товарів зі своїми накладними й залишками (напр. «Автозапчастини», «Продукти»)."""
+
+    __tablename__ = "warehouses"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(80), unique=True)
+    is_default: Mapped[bool] = mapped_column(Boolean, default=False)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
 class Supplier(Base):
@@ -40,7 +52,9 @@ class Product(Base):
     min_stock: Mapped[float] = mapped_column(Float, default=0)
     lead_time_days: Mapped[int | None] = mapped_column(Integer)  # термін поставки; None = за замовчуванням
     active: Mapped[bool] = mapped_column(default=True)
+    warehouse_id: Mapped[int | None] = mapped_column(ForeignKey("warehouses.id"), index=True)
 
+    warehouse: Mapped[Warehouse | None] = relationship()
     aliases: Mapped[list[ProductAlias]] = relationship(back_populates="product", cascade="all, delete-orphan")
 
 
@@ -102,6 +116,9 @@ class Invoice(Base):
 
     # new | needs_review | ready | confirmed | sync_failed | rejected
     status: Mapped[str] = mapped_column(String(16), default="needs_review", index=True)
+    warehouse_id: Mapped[int | None] = mapped_column(ForeignKey("warehouses.id"), index=True)
+    # chosen — обрав користувач | auto — за вмістом накладної | supplier — за історією постачальника | default — не вдалося визначити
+    warehouse_source: Mapped[str | None] = mapped_column(String(12))
     source: Mapped[str] = mapped_column(String(16), default="api")
     image_path: Mapped[str | None] = mapped_column(String(512))
     file_hash: Mapped[str | None] = mapped_column(String(64), index=True)
@@ -113,6 +130,7 @@ class Invoice(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     confirmed_at: Mapped[datetime | None] = mapped_column(DateTime)
 
+    warehouse: Mapped[Warehouse | None] = relationship()
     lines: Mapped[list[InvoiceLine]] = relationship(
         back_populates="invoice", cascade="all, delete-orphan", order_by="InvoiceLine.position"
     )
@@ -156,6 +174,20 @@ class InvoiceLine(Base):
 
     invoice: Mapped[Invoice] = relationship(back_populates="lines")
     product: Mapped[Product | None] = relationship(foreign_keys=[product_id])
+
+
+def _default_warehouse_id(connection) -> int | None:
+    return connection.execute(
+        select(Warehouse.id).where(Warehouse.is_default.is_(True), Warehouse.active.is_(True)).limit(1)
+    ).scalar()
+
+
+@event.listens_for(Product, "before_insert")
+@event.listens_for(Invoice, "before_insert")
+def _ensure_warehouse(mapper, connection, target) -> None:
+    """Товар і накладна завжди належать складу; якщо не вказано — це склад за замовчуванням."""
+    if target.warehouse_id is None:
+        target.warehouse_id = _default_warehouse_id(connection)
 
 
 @event.listens_for(Product, "before_insert")

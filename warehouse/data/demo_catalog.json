@@ -299,7 +299,8 @@
   "sku": "3 397 014 615",
   "unit": "шт",
   "avg_daily": 1,
-  "days_of_stock": 20
+  "days_of_stock": 20,
+  "warehouse": "Автозапчастини"
  },
  {
   "name": "Прокладка випускного колектора VAG 2.0 TDI",
@@ -307,7 +308,8 @@
   "sku": "703.851",
   "unit": "шт",
   "avg_daily": 1,
-  "days_of_stock": 30
+  "days_of_stock": 30,
+  "warehouse": "Автозапчастини"
  },
  {
   "name": "Амортизатор задньої підвіски масляний Mercedes Sprinter 901-905",
@@ -315,7 +317,8 @@
   "sku": "101 497",
   "unit": "шт",
   "avg_daily": 1,
-  "days_of_stock": 25
+  "days_of_stock": 25,
+  "warehouse": "Автозапчастини"
  },
  {
   "name": "Амортизатор задній VW Crafter 06-16 газовий",
@@ -323,7 +326,8 @@
   "sku": "101497",
   "unit": "шт",
   "avg_daily": 1,
-  "days_of_stock": 40
+  "days_of_stock": 40,
+  "warehouse": "Автозапчастини"
  },
  {
   "name": "Фільтр масляний VW Audi Skoda 1.9 2.0 TDI",
@@ -331,7 +335,8 @@
   "sku": "W 712/95",
   "unit": "шт",
   "avg_daily": 3,
-  "days_of_stock": 10
+  "days_of_stock": 10,
+  "warehouse": "Автозапчастини"
  },
  {
   "name": "Колодки гальмівні передні",
@@ -339,7 +344,8 @@
   "sku": "P 85 114",
   "unit": "шт",
   "avg_daily": 2,
-  "days_of_stock": 15
+  "days_of_stock": 15,
+  "warehouse": "Автозапчастини"
  },
  {
   "name": "Свічка запалювання",
@@ -347,7 +353,8 @@
   "sku": "BKR6E",
   "unit": "шт",
   "avg_daily": 6,
-  "days_of_stock": 12
+  "days_of_stock": 12,
+  "warehouse": "Автозапчастини"
  },
  {
   "name": "Масло моторне 5W-30 4л",
@@ -355,7 +362,8 @@
   "sku": "15B9F7",
   "unit": "шт",
   "avg_daily": 3,
-  "days_of_stock": 9
+  "days_of_stock": 9,
+  "warehouse": "Автозапчастини"
  },
  {
   "name": "Акумулятор 60Ah 540A",
@@ -363,7 +371,8 @@
   "sku": "560 408 054",
   "unit": "шт",
   "avg_daily": 1,
-  "days_of_stock": 18
+  "days_of_stock": 18,
+  "warehouse": "Автозапчастини"
  },
  {
   "name": "Шуруповерт акумуляторний 18V GSR 18V-21",
@@ -371,7 +380,8 @@
   "sku": "06019H1100",
   "unit": "шт",
   "avg_daily": 0.3,
-  "days_of_stock": 60
+  "days_of_stock": 60,
+  "warehouse": "Інструмент і господарські"
  },
  {
   "name": "Диск відрізний по металу 125x1.0 мм",
@@ -379,7 +389,8 @@
   "sku": "2608603169",
   "unit": "шт",
   "avg_daily": 5,
-  "days_of_stock": 14
+  "days_of_stock": 14,
+  "warehouse": "Інструмент і господарські"
  },
  {
   "name": "Футболка чоловіча бавовна біла розмір L",
@@ -387,7 +398,8 @@
   "sku": "GD-5000-WL",
   "unit": "шт",
   "avg_daily": 2,
-  "days_of_stock": 25
+  "days_of_stock": 25,
+  "warehouse": "Інструмент і господарські"
  },
  {
   "name": "Фарба інтер'єрна біла матова 10л",
@@ -395,6 +407,7 @@
   "sku": "CT-54-10",
   "unit": "шт",
   "avg_daily": 1,
-  "days_of_stock": 35
+  "days_of_stock": 35,
+  "warehouse": "Інструмент і господарські"
  }
 ]

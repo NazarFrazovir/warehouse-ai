@@ -16,12 +16,12 @@ from .models import OUTGOING_KINDS, Invoice, InvoiceLine, Product, Supplier
 _CONFIRMED = ("confirmed",)
 
 
-def _confirmed_lines(session: Session):
-    return session.execute(
-        select(InvoiceLine, Invoice)
-        .join(Invoice, Invoice.id == InvoiceLine.invoice_id)
-        .where(Invoice.status.in_(_CONFIRMED), InvoiceLine.product_id.is_not(None))
-    ).all()
+def _confirmed_lines(session: Session, warehouse_id: int | None = None):
+    q = (select(InvoiceLine, Invoice).join(Invoice, Invoice.id == InvoiceLine.invoice_id)
+         .where(Invoice.status.in_(_CONFIRMED), InvoiceLine.product_id.is_not(None)))
+    if warehouse_id is not None:
+        q = q.where(Invoice.warehouse_id == warehouse_id)
+    return session.execute(q).all()
 
 
 def _line_amount(ln: InvoiceLine) -> float:
@@ -49,26 +49,29 @@ def last_prices(session: Session) -> dict[int, tuple[float, str]]:
     return {pid: (v[2], v[3]) for pid, v in latest.items()}
 
 
-def stock_report(session: Session, backend: InventoryBackend) -> list[dict]:
+def stock_report(session: Session, backend: InventoryBackend, warehouse_id: int | None = None) -> list[dict]:
     stock = backend.get_stock()
     prices = last_prices(session)
     rows = []
-    for p in session.scalars(select(Product).where(Product.active.is_(True)).order_by(Product.name)):
+    pq = select(Product).where(Product.active.is_(True)).order_by(Product.name)
+    if warehouse_id is not None:
+        pq = pq.where(Product.warehouse_id == warehouse_id)
+    for p in session.scalars(pq):
         qty = stock.get(backend.id_of(p) or "", 0.0)
         price, cur = prices.get(p.id, (None, None))
         rows.append(
             {
-                "product_id": p.id, "name": p.name, "unit": p.unit, "stock": round(qty, 3),
+                "product_id": p.id, "name": p.name, "unit": p.unit, "warehouse": p.warehouse.name if p.warehouse else None, "stock": round(qty, 3),
                 "last_price": price, "currency": cur, "value": round(qty * price, 2) if price is not None else None,
             }
         )
     return rows
 
 
-def supplier_spend(session: Session, since: date | None = None, until: date | None = None) -> list[dict]:
+def supplier_spend(session: Session, since: date | None = None, until: date | None = None, warehouse_id: int | None = None) -> list[dict]:
     """Витрати по постачальниках. Валюти НЕ змішуються: один постачальник у двох валютах — два рядки."""
     agg: dict[tuple[int | None, str], dict] = defaultdict(lambda: {"invoices": set(), "amount": 0.0})
-    for ln, inv in _confirmed_lines(session):
+    for ln, inv in _confirmed_lines(session, warehouse_id):
         d = _inv_date(inv)
         if (since and d < since) or (until and d > until):
             continue
@@ -83,10 +86,10 @@ def supplier_spend(session: Session, since: date | None = None, until: date | No
     return sorted(out, key=lambda r: (r["currency"], -r["amount"]))
 
 
-def price_changes(session: Session, min_pct: float = 5.0) -> list[dict]:
+def price_changes(session: Session, min_pct: float = 5.0, warehouse_id: int | None = None) -> list[dict]:
     """Де постачальник підняв (або опустив) ціну відносно попередньої закупівлі."""
     history: dict[tuple[int, str], list[tuple[date, int, float, int | None]]] = defaultdict(list)
-    for ln, inv in _confirmed_lines(session):
+    for ln, inv in _confirmed_lines(session, warehouse_id):
         if ln.price:  # ціни в різних валютах не порівнюємо: 100 € → 4000 ₴ не є «зростанням на 3900%»
             history[(ln.product_id, inv.currency or "UAH")].append((_inv_date(inv), inv.id, _base_price(ln), inv.supplier_id))
     names = {p.id: p.name for p in session.scalars(select(Product))}
@@ -106,14 +109,17 @@ def price_changes(session: Session, min_pct: float = 5.0) -> list[dict]:
     return sorted(out, key=lambda r: -abs(r["change_pct"]))
 
 
-def dead_stock(session: Session, backend: InventoryBackend, days: int = 60) -> list[dict]:
+def dead_stock(session: Session, backend: InventoryBackend, days: int = 60, warehouse_id: int | None = None) -> list[dict]:
     """Є залишок, але жодного продажу/списання за N днів — заморожені гроші."""
     since = utcnow() - timedelta(days=days)
     moved = {m.product_id for m in backend.get_movements(since) if m.qty < 0 and m.kind in OUTGOING_KINDS}
     stock = backend.get_stock()
     prices = last_prices(session)
     out = []
-    for p in session.scalars(select(Product).where(Product.active.is_(True))):
+    pq = select(Product).where(Product.active.is_(True))
+    if warehouse_id is not None:
+        pq = pq.where(Product.warehouse_id == warehouse_id)
+    for p in session.scalars(pq):
         bid = backend.id_of(p) or ""
         qty = stock.get(bid, 0.0)
         if qty > 0 and bid not in moved:
@@ -123,7 +129,7 @@ def dead_stock(session: Session, backend: InventoryBackend, days: int = 60) -> l
     return sorted(out, key=lambda r: -(r["frozen_value"] or 0))
 
 
-def metrics(session: Session, settings: Settings) -> dict:
+def metrics(session: Session, settings: Settings, warehouse_id: int | None = None) -> dict:
     """Вимірюваний ефект: частка автозіставлення, точність автоматичних рішень, зекономлений час.
 
     Модель часу (припущення задаються в налаштуваннях):
@@ -131,7 +137,10 @@ def metrics(session: Session, settings: Settings) -> dict:
       якщо підказку прийнято — людина витрачає лише REVIEW_SECONDS_PER_LINE на перевірку;
       якщо виправлено/створено новий — економії по рядку немає.
     """
-    invoices = session.scalars(select(Invoice)).all()
+    iq = select(Invoice)
+    if warehouse_id is not None:
+        iq = iq.where(Invoice.warehouse_id == warehouse_id)
+    invoices = session.scalars(iq).all()
     confirmed = [i for i in invoices if i.status == "confirmed"]
     lines = [ln for i in confirmed for ln in i.lines]
     total = len(lines)

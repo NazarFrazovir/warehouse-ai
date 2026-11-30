@@ -141,13 +141,17 @@ class ProductMatcher:
         auto_threshold: float = 0.88,
         suggest_threshold: float = 0.60,
         ranker: Ranker | None = None,
+        warehouse_id: int | None = None,
     ):
         self.auto = auto_threshold
         self.suggest = suggest_threshold
         self.ranker = ranker
         self._ranker_failed = False
 
-        products = session.scalars(select(Product).where(Product.active.is_(True))).all()
+        q = select(Product).where(Product.active.is_(True))
+        if warehouse_id is not None:        # запчастини зіставляються лише з каталогом запчастин, а не з молоком
+            q = q.where(Product.warehouse_id == warehouse_id)
+        products = session.scalars(q).all()
         self.items = {
             p.id: _Indexed(p.id, p.name, parse_name(compose_name(p.name, p.brand)), _brand_tokens(p.brand), normalize_code(p.sku), p.unit)
             for p in products

@@ -34,6 +34,28 @@ def init_db(engine: Engine) -> None:
 
     Base.metadata.create_all(engine)
     add_missing_columns(engine)
+    ensure_default_warehouse(engine)
+
+
+DEFAULT_WAREHOUSE_NAME = "Основний склад"
+
+
+def ensure_default_warehouse(engine: Engine) -> None:
+    """Є хоча б один склад і один «основний»; товари й накладні без складу (старі дані) переходять на основний."""
+    from .models import Invoice, Product, Warehouse
+
+    with Session(engine) as s:
+        default = s.query(Warehouse).filter(Warehouse.is_default.is_(True), Warehouse.active.is_(True)).first()
+        if default is None:
+            default = s.query(Warehouse).filter(Warehouse.active.is_(True)).order_by(Warehouse.id).first()
+            if default is None:
+                default = Warehouse(name=DEFAULT_WAREHOUSE_NAME)
+                s.add(default)
+            default.is_default = True
+            s.flush()
+        for model in (Product, Invoice):
+            s.query(model).filter(model.warehouse_id.is_(None)).update({"warehouse_id": default.id}, synchronize_session=False)
+        s.commit()
 
 
 def add_missing_columns(engine: Engine) -> list[str]:

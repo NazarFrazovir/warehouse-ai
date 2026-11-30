@@ -18,9 +18,11 @@ from ..extraction import InvoiceExtractor, prepare_image, validate_invoice
 from ..matching import ProductMatcher
 from ..matching.matcher import Ranker
 from ..matching.normalize import compose_name, parse_name
-from ..models import Invoice, InvoiceLine, Product, ProductAlias, Supplier
+from ..models import Invoice, InvoiceLine, Product, ProductAlias, Supplier, Warehouse
+from ..schemas import ExtractedInvoice, ExtractedLine
 from ..units import norm_unit, pack_warning
 from .factors import learn_factor, resolve_factor
+from .warehouses import detect_warehouse, get_default, list_warehouses
 
 EXT = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp", "image/gif": ".gif", "application/pdf": ".pdf"}
 
@@ -54,7 +56,7 @@ class InvoiceService:
         self.ranker = ranker
 
     # ------------------------------------------------------------------ 1. розпізнавання
-    def ingest(self, data: bytes, *, source: str = "api") -> Invoice:
+    def ingest(self, data: bytes, *, source: str = "api", warehouse_id: int | None = None) -> Invoice:
         file_hash = hashlib.sha256(data).hexdigest()
         prepared, media_type = prepare_image(data)
 
@@ -74,6 +76,20 @@ class InvoiceService:
                                "Для реального розпізнавання задайте EXTRACTOR=claude та ANTHROPIC_API_KEY")
 
         supplier = self._find_supplier(extracted.supplier_edrpou, extracted.supplier_name)
+
+        if warehouse_id is not None:
+            wh = self.s.get(Warehouse, warehouse_id)
+            if wh is None or not wh.active:
+                raise LookupError("Склад не знайдено")
+            wh_id, wh_source = wh.id, "chosen"
+        else:
+            wh_id, wh_source = detect_warehouse(
+                self.s, self.cfg,
+                [{"name": ln.name, "supplier_sku": ln.supplier_sku, "barcode": ln.barcode, "unit": ln.unit,
+                  "brand": ln.brand, "article": ln.article} for ln in extracted.lines],
+                supplier.id if supplier else None)
+            if wh_source == "default" and len(list_warehouses(self.s)) > 1:
+                warnings.append(f"Склад не вдалося визначити автоматично — обрано «{get_default(self.s).name}». Перевірте й за потреби змініть")
 
         duplicate = self.s.scalar(
             select(Invoice).where(Invoice.status != "rejected").where(
@@ -97,6 +113,8 @@ class InvoiceService:
             doc_date=extracted.date,
             total=extracted.total,
             currency=currency,
+            warehouse_id=wh_id,
+            warehouse_source=wh_source,
             source=source,
             image_path=str(path),
             file_hash=file_hash,
@@ -105,29 +123,14 @@ class InvoiceService:
 
         matcher = ProductMatcher(
             self.s, self.cfg.auto_match_threshold, self.cfg.suggest_threshold,
-            ranker=self.ranker if self.cfg.use_llm_ranker else None,
+            ranker=self.ranker if self.cfg.use_llm_ranker else None, warehouse_id=wh_id,
         )
         all_auto = True
         for i, ln in enumerate(extracted.lines):
-            res = matcher.match(
-                ln.name,
-                supplier_id=supplier.id if supplier else None,
-                supplier_sku=ln.supplier_sku,
-                barcode=ln.barcode,
-                unit=ln.unit,
-                brand=ln.brand,
-                article=ln.article,
-            )
-            warn = line_warnings.get(i)
-            fr = None
-            if res.product_id:
-                prod = self.s.get(Product, res.product_id)
-                fr = resolve_factor(self.s, ln.unit, prod, supplier.id if supplier else None, ln.pack_qty)
-                if fr.needed:
-                    u_warn = pack_warning(ln.unit, prod.unit, fr)
-                    warn = f"{warn}; {u_warn}" if warn else u_warn
-            if res.status != "auto" or warn:
-                all_auto = False
+            fields, ok = self._match_fields(
+                matcher, supplier.id if supplier else None, name=ln.name, sku=ln.supplier_sku, barcode=ln.barcode,
+                unit=ln.unit, brand=ln.brand, article=ln.article, pack_qty=ln.pack_qty, base_warning=line_warnings.get(i))
+            all_auto = all_auto and ok
             inv.lines.append(
                 InvoiceLine(
                     position=i + 1,
@@ -142,21 +145,60 @@ class InvoiceService:
                     amount=ln.amount,
                     vat_rate=ln.vat_rate,
                     pack_qty=ln.pack_qty,
-                    unit_factor=fr.factor if fr else None,
-                    factor_source=fr.source if fr else None,
-                    factor_needed=bool(fr and fr.needed),
-                    suggested_product_id=res.product_id,
-                    product_id=res.product_id,
-                    match_confidence=round(res.confidence, 3),
-                    match_method=res.method,
-                    match_status=res.status,
-                    candidates=res.candidates,
-                    warning=warn,
+                    **fields,
                 )
             )
         inv.warnings = warnings
         inv.status = "ready" if (all_auto and not warnings and extracted.lines) else "needs_review"
         self.s.add(inv)
+        self.s.commit()
+        return inv
+
+    def _match_fields(self, matcher: ProductMatcher, supplier_id: int | None, *, name, sku, barcode, unit, brand, article,
+                      pack_qty, base_warning: str | None) -> tuple[dict, bool]:
+        """Зіставлення одного рядка + фасування. Спільне для розпізнавання і для зміни складу."""
+        res = matcher.match(name, supplier_id=supplier_id, supplier_sku=sku, barcode=barcode, unit=unit, brand=brand, article=article)
+        warn, fr = base_warning, None
+        if res.product_id:
+            prod = self.s.get(Product, res.product_id)
+            fr = resolve_factor(self.s, unit, prod, supplier_id, pack_qty)
+            if fr.needed:
+                u_warn = pack_warning(unit, prod.unit, fr)
+                warn = f"{warn}; {u_warn}" if warn else u_warn
+        fields = dict(
+            suggested_product_id=res.product_id, product_id=res.product_id, match_confidence=round(res.confidence, 3),
+            match_method=res.method, match_status=res.status, candidates=res.candidates, warning=warn,
+            unit_factor=fr.factor if fr else None, factor_source=fr.source if fr else None, factor_needed=bool(fr and fr.needed),
+        )
+        return fields, (res.status == "auto" and not warn)
+
+    def change_warehouse(self, invoice_id: int, warehouse_id: int) -> Invoice:
+        """Переносить непідтверджену накладну на інший склад і зіставляє рядки заново з його каталогом."""
+        inv = self._get(invoice_id)
+        if inv.status not in ("needs_review", "ready"):
+            raise ValueError("Склад можна змінити лише до підтвердження накладної")
+        wh = self.s.get(Warehouse, warehouse_id)
+        if wh is None or not wh.active:
+            raise LookupError("Склад не знайдено")
+        if wh.id == inv.warehouse_id:
+            return inv
+        # арифметичні попередження від складу не залежать — перераховуємо їх так само, як при розпізнаванні
+        probe = ExtractedInvoice(lines=[ExtractedLine(name=l.raw_name, quantity=l.qty, price=l.price, amount=l.amount, vat_rate=l.vat_rate)
+                                        for l in inv.lines])
+        _, _, line_warnings = validate_invoice(probe)
+        matcher = ProductMatcher(self.s, self.cfg.auto_match_threshold, self.cfg.suggest_threshold,
+                                 ranker=self.ranker if self.cfg.use_llm_ranker else None, warehouse_id=wh.id)
+        all_ok = True
+        for i, l in enumerate(inv.lines):
+            fields, ok = self._match_fields(matcher, inv.supplier_id, name=l.raw_name, sku=l.supplier_sku, barcode=l.barcode, unit=l.unit,
+                                            brand=l.brand, article=l.article, pack_qty=l.pack_qty, base_warning=line_warnings.get(i))
+            for k, v in fields.items():
+                setattr(l, k, v)
+            l.resolution = None
+            all_ok = all_ok and ok
+        inv.warehouse_id, inv.warehouse_source = wh.id, "chosen"
+        inv.warnings = [w for w in (inv.warnings or []) if "Склад не вдалося визначити" not in w]
+        inv.status = "ready" if (all_ok and not inv.warnings and inv.lines) else "needs_review"
         self.s.commit()
         return inv
 
@@ -172,6 +214,7 @@ class InvoiceService:
         if inv.status != "sync_failed":  # повторна відправка не перераховує рішення
             decided = self._normalize_decisions(decisions or {})
             fvals = self._normalize_factors(factors or {})
+            self._check_decided_warehouse(inv, decided)
             unresolved = [
                 ln.id for ln in inv.lines
                 if decided.get(ln.id) is None and ln.product_id is None and not create_missing
@@ -221,6 +264,16 @@ class InvoiceService:
                 raise ValueError(f"Фасування для рядка {k} має бути додатним числом (отримано {v!r})")
             out[int(k)] = f
         return out
+
+    def _check_decided_warehouse(self, inv: Invoice, decided: dict) -> None:
+        """Прихід іде на склад накладної: товар з іншого складу сюди оприбуткувати не можна (інакше залишки «переїдуть» мовчки)."""
+        for d in decided.values():
+            if isinstance(d, int):
+                prod = self.s.get(Product, d)
+                if prod and inv.warehouse_id and prod.warehouse_id and prod.warehouse_id != inv.warehouse_id:
+                    src = self.s.get(Warehouse, prod.warehouse_id)
+                    dst = self.s.get(Warehouse, inv.warehouse_id)
+                    raise ValueError(f"Товар «{prod.name}» зі складу «{src.name}» не можна оприбуткувати на склад «{dst.name}»")
 
     def _final_product(self, ln: InvoiceLine, decided: dict, create_missing: bool) -> Product | None:
         """Який товар отримає рядок після підтвердження (без змін у базі). Новий/пропущений → None."""
@@ -281,7 +334,8 @@ class InvoiceService:
             if found:
                 return found
         if name:
-            return self.s.scalar(select(Supplier).where(func.lower(Supplier.name) == name.lower().strip()))
+            wanted = name.strip().casefold()        # у Python: lower() в SQLite не розрізняє регістр кирилиці
+            return next((s for s in self.s.scalars(select(Supplier)) if s.name.strip().casefold() == wanted), None)
         return None
 
     def _ensure_supplier(self, inv: Invoice) -> None:
@@ -326,6 +380,7 @@ class InvoiceService:
             except BackendError:
                 ext_id = None
         p = Product(
+            warehouse_id=ln.invoice.warehouse_id,         # новий товар — у каталозі складу накладної
             name=ln.raw_name.strip(),
             unit=ln.unit or "шт",
             barcode="".join(ch for ch in (ln.barcode or "") if ch.isdigit()) or None,

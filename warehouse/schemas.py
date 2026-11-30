@@ -69,6 +69,7 @@ class MovementIn(BaseModel):
 
 class ProductIn(BaseModel):
     name: str
+    warehouse_id: int | None = None
     unit: str = "шт"
     barcode: str | None = None
     sku: str | None = None
@@ -79,7 +80,18 @@ class ProductIn(BaseModel):
 
 
 class InvoicePatch(BaseModel):
-    currency: str
+    currency: str | None = None
+    warehouse_id: int | None = None
+
+
+class WarehouseIn(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+
+
+class WarehousePatch(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=80)
+    is_default: bool | None = None
+    active: bool | None = None
 
 
 class ConfirmIn(BaseModel):

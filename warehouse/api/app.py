@@ -22,10 +22,13 @@ from ..extraction.claude import build_extractor
 from ..forecast import compute_reorder
 from ..matching.normalize import is_code_like, normalize_code, parse_name
 from ..matching.ranker import ClaudeRanker
-from ..models import ADJUSTMENT, SALE, WRITEOFF, Invoice, Product, StockMovement
-from ..schemas import ConfirmIn, InvoicePatch, MovementIn, ProductIn
+from ..models import ADJUSTMENT, SALE, WRITEOFF, Invoice, Product, StockMovement, Warehouse
+from ..schemas import ConfirmIn, InvoicePatch, MovementIn, ProductIn, WarehouseIn, WarehousePatch
 from ..services import InvoiceService, NeedsDecision
 from ..services.invoices import describe_line_factor, set_invoice_currency
+from ..services.warehouses import (
+    create_warehouse, list_warehouses, update_warehouse, warehouse_stats,
+)
 from .serializers import invoice_to_dict, product_to_dict
 
 MAX_UPLOAD = 25 * 1024 * 1024
@@ -109,23 +112,28 @@ def create_app(settings: Settings | None = None, extractor=None, ranker=None) ->
 
     # ------------------------------------------------------------------ накладні
     @app.post("/api/invoices", dependencies=auth, status_code=201)
-    def upload_invoice(file: UploadFile = File(...), svc: InvoiceService = Depends(get_service)):
+    def upload_invoice(file: UploadFile = File(...), warehouse_id: int | None = None, svc: InvoiceService = Depends(get_service)):
         data = file.file.read(MAX_UPLOAD + 1)
         if len(data) > MAX_UPLOAD:
             raise HTTPException(413, "Файл завеликий (максимум 25 МБ)")
         try:
-            inv = svc.ingest(data, source="web")
+            inv = svc.ingest(data, source="web", warehouse_id=warehouse_id)
         except ImageError as exc:
             raise HTTPException(400, str(exc)) from exc
+        except LookupError as exc:
+            raise HTTPException(404, str(exc)) from exc
         except ExtractionError as exc:
             raise HTTPException(502, f"Не вдалося розпізнати накладну: {exc}") from exc
         return invoice_to_dict(inv)
 
     @app.get("/api/invoices", dependencies=auth)
-    def list_invoices(status: str | None = None, limit: int = Query(50, le=200), session: Session = Depends(get_session)):
+    def list_invoices(status: str | None = None, warehouse_id: int | None = None, limit: int = Query(50, le=200),
+                      session: Session = Depends(get_session)):
         q = select(Invoice).order_by(Invoice.id.desc()).limit(limit)
         if status:
             q = q.where(Invoice.status == status)
+        if warehouse_id is not None:
+            q = q.where(Invoice.warehouse_id == warehouse_id)
         return [invoice_to_dict(i, lines=False) for i in session.scalars(q)]
 
     def _invoice_or_404(session: Session, invoice_id: int) -> Invoice:
@@ -139,9 +147,17 @@ def create_app(settings: Settings | None = None, extractor=None, ranker=None) ->
         return invoice_to_dict(_invoice_or_404(session, invoice_id))
 
     @app.patch("/api/invoices/{invoice_id}", dependencies=auth)
-    def update_invoice(invoice_id: int, body: InvoicePatch, session: Session = Depends(get_session)):
+    def update_invoice(invoice_id: int, body: InvoicePatch, session: Session = Depends(get_session),
+                       svc: InvoiceService = Depends(get_service)):
+        if body.currency is None and body.warehouse_id is None:
+            raise HTTPException(400, "Вкажіть currency або warehouse_id")
         try:
-            return invoice_to_dict(set_invoice_currency(session, invoice_id, body.currency))
+            inv = None
+            if body.currency is not None:
+                inv = set_invoice_currency(session, invoice_id, body.currency)
+            if body.warehouse_id is not None:
+                inv = svc.change_warehouse(invoice_id, body.warehouse_id)
+            return invoice_to_dict(inv)
         except LookupError as exc:
             raise HTTPException(404, str(exc)) from exc
         except ValueError as exc:
@@ -198,8 +214,10 @@ def create_app(settings: Settings | None = None, extractor=None, ranker=None) ->
 
     # ------------------------------------------------------------------ каталог
     @app.get("/api/products", dependencies=auth)
-    def list_products(q: str = "", limit: int = Query(30, le=200), session: Session = Depends(get_session)):
+    def list_products(q: str = "", warehouse_id: int | None = None, limit: int = Query(30, le=200), session: Session = Depends(get_session)):
         stmt = select(Product).where(Product.active.is_(True)).order_by(Product.name).limit(limit)
+        if warehouse_id is not None:
+            stmt = stmt.where(Product.warehouse_id == warehouse_id)
         code = normalize_code(q)
         tokens = parse_name(q).tokens
         if is_code_like(code) and not tokens:       # введено лише артикул
@@ -213,6 +231,10 @@ def create_app(settings: Settings | None = None, extractor=None, ranker=None) ->
     def create_product(body: ProductIn, session: Session = Depends(get_session), backend: InventoryBackend = Depends(get_backend)):
         if backend.catalog_is_external:
             raise HTTPException(400, "Каталог ведеться в 1С — створіть товар там і виконайте синхронізацію")
+        if body.warehouse_id is not None:
+            wh = session.get(Warehouse, body.warehouse_id)
+            if wh is None or not wh.active:
+                raise HTTPException(404, "Склад не знайдено")
         p = Product(**body.model_dump())
         session.add(p)
         session.commit()
@@ -249,31 +271,63 @@ def create_app(settings: Settings | None = None, extractor=None, ranker=None) ->
             raise HTTPException(502, str(exc)) from exc
 
     @app.get("/api/stock", dependencies=auth)
-    def stock(session: Session = Depends(get_session), backend: InventoryBackend = Depends(get_backend)):
-        return _safe(reports.stock_report, session, backend)
+    def stock(warehouse_id: int | None = None, session: Session = Depends(get_session), backend: InventoryBackend = Depends(get_backend)):
+        return _safe(reports.stock_report, session, backend, warehouse_id)
 
     @app.get("/api/alerts", dependencies=auth)
     def alerts(
-        all: bool = False, session: Session = Depends(get_session), backend: InventoryBackend = Depends(get_backend)
+        all: bool = False, warehouse_id: int | None = None, session: Session = Depends(get_session),
+        backend: InventoryBackend = Depends(get_backend)
     ):
-        items = _safe(compute_reorder, session, backend, cfg)
+        items = _safe(lambda: compute_reorder(session, backend, cfg, warehouse_id=warehouse_id))
         return [i.to_dict() for i in items if all or i.status != "ok"]
 
     # ------------------------------------------------------------------ звіти
     @app.get("/api/reports/spend", dependencies=auth)
-    def report_spend(days: int = 30, session: Session = Depends(get_session)):
-        return reports.supplier_spend(session, since=date.today() - timedelta(days=days))
+    def report_spend(days: int = 30, warehouse_id: int | None = None, session: Session = Depends(get_session)):
+        return reports.supplier_spend(session, since=date.today() - timedelta(days=days), warehouse_id=warehouse_id)
 
     @app.get("/api/reports/price-changes", dependencies=auth)
-    def report_price_changes(min_pct: float = 5.0, session: Session = Depends(get_session)):
-        return reports.price_changes(session, min_pct)
+    def report_price_changes(min_pct: float = 5.0, warehouse_id: int | None = None, session: Session = Depends(get_session)):
+        return reports.price_changes(session, min_pct, warehouse_id)
 
     @app.get("/api/reports/dead-stock", dependencies=auth)
-    def report_dead_stock(days: int = 60, session: Session = Depends(get_session), backend: InventoryBackend = Depends(get_backend)):
-        return _safe(reports.dead_stock, session, backend, days)
+    def report_dead_stock(days: int = 60, warehouse_id: int | None = None, session: Session = Depends(get_session),
+                          backend: InventoryBackend = Depends(get_backend)):
+        return _safe(reports.dead_stock, session, backend, days, warehouse_id)
 
     @app.get("/api/reports/metrics", dependencies=auth)
-    def report_metrics(session: Session = Depends(get_session)):
-        return reports.metrics(session, cfg)
+    def report_metrics(warehouse_id: int | None = None, session: Session = Depends(get_session)):
+        return reports.metrics(session, cfg, warehouse_id)
+
+    # ------------------------------------------------------------------ склади
+    def _warehouse_dict(session: Session, w: Warehouse, backend: InventoryBackend | None = None) -> dict:
+        d = {"id": w.id, "name": w.name, "is_default": w.is_default, "active": w.active, **warehouse_stats(session, w.id), "alerts": None}
+        if backend is not None and w.active:
+            try:
+                d["alerts"] = sum(1 for i in compute_reorder(session, backend, cfg, warehouse_id=w.id) if i.status != "ok")
+            except BackendError:
+                pass                                   # зовнішній облік недоступний — лічильник просто не показуємо
+        return d
+
+    @app.get("/api/warehouses", dependencies=auth)
+    def get_warehouses(archived: bool = False, session: Session = Depends(get_session), backend: InventoryBackend = Depends(get_backend)):
+        return [_warehouse_dict(session, w, backend) for w in list_warehouses(session, include_archived=archived)]
+
+    @app.post("/api/warehouses", dependencies=auth, status_code=201)
+    def add_warehouse(body: WarehouseIn, session: Session = Depends(get_session)):
+        try:
+            return _warehouse_dict(session, create_warehouse(session, body.name))
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+
+    @app.patch("/api/warehouses/{warehouse_id}", dependencies=auth)
+    def edit_warehouse(warehouse_id: int, body: WarehousePatch, session: Session = Depends(get_session)):
+        try:
+            return _warehouse_dict(session, update_warehouse(session, warehouse_id, name=body.name, is_default=body.is_default, active=body.active))
+        except LookupError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
 
     return app
