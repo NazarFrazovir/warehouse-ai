@@ -23,7 +23,7 @@ from ..forecast import compute_reorder
 from ..matching.normalize import is_code_like, normalize_code, parse_name
 from ..matching.ranker import ClaudeRanker
 from ..models import ADJUSTMENT, SALE, WRITEOFF, Invoice, Product, StockMovement, Warehouse
-from ..schemas import ConfirmIn, InvoicePatch, MovementIn, ProductIn, WarehouseIn, WarehousePatch
+from ..schemas import ConfirmIn, InvoicePatch, MovementIn, ProductIn, ProductPatch, WarehouseIn, WarehousePatch
 from ..services import InvoiceService, NeedsDecision
 from ..services.invoices import describe_line_factor, set_invoice_currency
 from ..services.warehouses import (
@@ -214,8 +214,9 @@ def create_app(settings: Settings | None = None, extractor=None, ranker=None) ->
 
     # ------------------------------------------------------------------ каталог
     @app.get("/api/products", dependencies=auth)
-    def list_products(q: str = "", warehouse_id: int | None = None, limit: int = Query(30, le=200), session: Session = Depends(get_session)):
-        stmt = select(Product).where(Product.active.is_(True)).order_by(Product.name).limit(limit)
+    def list_products(q: str = "", warehouse_id: int | None = None, limit: int = Query(30, le=200), offset: int = Query(0, ge=0),
+                      session: Session = Depends(get_session)):
+        stmt = select(Product).where(Product.active.is_(True)).order_by(Product.name).limit(limit).offset(offset)
         if warehouse_id is not None:
             stmt = stmt.where(Product.warehouse_id == warehouse_id)
         code = normalize_code(q)
@@ -237,6 +238,33 @@ def create_app(settings: Settings | None = None, extractor=None, ranker=None) ->
                 raise HTTPException(404, "Склад не знайдено")
         p = Product(**body.model_dump())
         session.add(p)
+        session.commit()
+        return product_to_dict(p)
+
+    @app.patch("/api/products/{product_id}", dependencies=auth)
+    def edit_product(product_id: int, body: ProductPatch, session: Session = Depends(get_session),
+                     backend: InventoryBackend = Depends(get_backend)):
+        p = session.get(Product, product_id)
+        if p is None:
+            raise HTTPException(404, "Товару не знайдено")
+        data = body.model_dump(exclude_unset=True)
+        if backend.catalog_is_external:           # каталог — у 1С: тут лише локальні налаштування (мінімум, строк поставки, склад)
+            blocked = set(data) - {"min_stock", "lead_time_days", "warehouse_id"}
+            if blocked:
+                raise HTTPException(400, "Каталог ведеться в 1С — назву, одиницю, артикул і бренд змінюйте там")
+        if data.get("warehouse_id") is not None:
+            wh = session.get(Warehouse, data["warehouse_id"])
+            if wh is None or not wh.active:
+                raise HTTPException(404, "Склад не знайдено")
+        for key in ("name", "unit", "sku", "brand"):
+            if key in data:
+                data[key] = (data[key] or "").strip() or None
+                if key in ("name", "unit") and data[key] is None:
+                    raise HTTPException(400, "Назва й одиниця не можуть бути порожніми")
+        if "warehouse_id" in data and data["warehouse_id"] is None:
+            data.pop("warehouse_id")
+        for key, value in data.items():
+            setattr(p, key, value)
         session.commit()
         return product_to_dict(p)
 
@@ -302,7 +330,7 @@ def create_app(settings: Settings | None = None, extractor=None, ranker=None) ->
 
     # ------------------------------------------------------------------ склади
     def _warehouse_dict(session: Session, w: Warehouse, backend: InventoryBackend | None = None) -> dict:
-        d = {"id": w.id, "name": w.name, "is_default": w.is_default, "active": w.active, **warehouse_stats(session, w.id), "alerts": None}
+        d = {"id": w.id, "name": w.name, "color": w.color, "icon": w.icon, "is_default": w.is_default, "active": w.active, **warehouse_stats(session, w.id), "alerts": None}
         if backend is not None and w.active:
             try:
                 d["alerts"] = sum(1 for i in compute_reorder(session, backend, cfg, warehouse_id=w.id) if i.status != "ok")
@@ -317,14 +345,15 @@ def create_app(settings: Settings | None = None, extractor=None, ranker=None) ->
     @app.post("/api/warehouses", dependencies=auth, status_code=201)
     def add_warehouse(body: WarehouseIn, session: Session = Depends(get_session)):
         try:
-            return _warehouse_dict(session, create_warehouse(session, body.name))
+            return _warehouse_dict(session, create_warehouse(session, body.name, body.color, body.icon))
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
 
     @app.patch("/api/warehouses/{warehouse_id}", dependencies=auth)
     def edit_warehouse(warehouse_id: int, body: WarehousePatch, session: Session = Depends(get_session)):
         try:
-            return _warehouse_dict(session, update_warehouse(session, warehouse_id, name=body.name, is_default=body.is_default, active=body.active))
+            return _warehouse_dict(session, update_warehouse(session, warehouse_id, name=body.name, is_default=body.is_default, active=body.active,
+                                                           color=body.color, icon=body.icon))
         except LookupError as exc:
             raise HTTPException(404, str(exc)) from exc
         except ValueError as exc:

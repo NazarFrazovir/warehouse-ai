@@ -24,6 +24,8 @@ class Warehouse(Base):
     name: Mapped[str] = mapped_column(String(80), unique=True)
     is_default: Mapped[bool] = mapped_column(Boolean, default=False)
     active: Mapped[bool] = mapped_column(Boolean, default=True)
+    color: Mapped[str | None] = mapped_column(String(12))     # blue | orange | aqua | magenta | violet | gray
+    icon: Mapped[str | None] = mapped_column(String(8))       # емодзі
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 

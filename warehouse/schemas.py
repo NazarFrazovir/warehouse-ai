@@ -67,6 +67,19 @@ class MovementIn(BaseModel):
     note: str | None = None
 
 
+class ProductPatch(BaseModel):
+    """Часткове оновлення: змінюється лише те, що передано (null для lead_time_days = «за замовчуванням»)."""
+
+    name: str | None = Field(default=None, min_length=1, max_length=255)
+    unit: str | None = Field(default=None, min_length=1, max_length=16)
+    sku: str | None = Field(default=None, max_length=64)
+    brand: str | None = Field(default=None, max_length=64)
+    min_stock: float | None = Field(default=None, ge=0)
+    lead_time_days: int | None = Field(default=None, ge=0, le=365)
+    warehouse_id: int | None = None
+    active: bool | None = None
+
+
 class ProductIn(BaseModel):
     name: str
     warehouse_id: int | None = None
@@ -86,10 +99,14 @@ class InvoicePatch(BaseModel):
 
 class WarehouseIn(BaseModel):
     name: str = Field(min_length=1, max_length=80)
+    color: str | None = None
+    icon: str | None = Field(default=None, max_length=8)
 
 
 class WarehousePatch(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=80)
+    color: str | None = None
+    icon: str | None = Field(default=None, max_length=8)
     is_default: bool | None = None
     active: bool | None = None
 

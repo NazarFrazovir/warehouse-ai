@@ -16,6 +16,22 @@ from ..matching import ProductMatcher
 from ..models import Invoice, Product, Warehouse
 
 PENDING = ("needs_review", "ready", "sync_failed")
+# кольори — з категоріальної палітри, без червоного/жовтого/зеленого (вони зарезервовані під статуси)
+COLORS = ("blue", "orange", "aqua", "violet", "magenta", "gray")
+DEFAULT_ICON = "📦"
+
+
+def _clean_color(color: str | None) -> str | None:
+    if color in (None, ""):
+        return None
+    if color not in COLORS:
+        raise ValueError(f"Невідомий колір «{color}»; доступні: {', '.join(COLORS)}")
+    return color
+
+
+def _clean_icon(icon: str | None) -> str | None:
+    icon = (icon or "").strip()
+    return icon or None
 # частка рядків, що зіставились зі складом, і мінімальна перевага над другим складом, за яких автовизначенню довіряємо
 MIN_SHARE = 0.34
 MIN_MARGIN = 0.15
@@ -41,20 +57,25 @@ def _name_taken(session: Session, name: str, except_id: int | None = None) -> bo
     return any(n.casefold() == wanted for i, n in session.execute(select(Warehouse.id, Warehouse.name)) if i != except_id)
 
 
-def create_warehouse(session: Session, name: str) -> Warehouse:
+def create_warehouse(session: Session, name: str, color: str | None = None, icon: str | None = None) -> Warehouse:
     name = " ".join((name or "").split())
     if not name:
         raise ValueError("Вкажіть назву складу")
     if _name_taken(session, name):
         raise ValueError(f"Склад «{name}» уже існує")
-    w = Warehouse(name=name)
+    color = _clean_color(color)
+    if color is None:                      # кожен новий склад отримує свій колір, щоб їх було видно на перший погляд
+        used = [c for (c,) in session.execute(select(Warehouse.color)) if c]
+        color = next((c for c in COLORS[:-1] if c not in used), COLORS[len(used) % (len(COLORS) - 1)])
+    w = Warehouse(name=name, color=color, icon=_clean_icon(icon) or DEFAULT_ICON)
     session.add(w)
     session.commit()
     return w
 
 
 def update_warehouse(session: Session, warehouse_id: int, *, name: str | None = None,
-                     is_default: bool | None = None, active: bool | None = None) -> Warehouse:
+                     is_default: bool | None = None, active: bool | None = None,
+                     color: str | None = None, icon: str | None = None) -> Warehouse:
     w = session.get(Warehouse, warehouse_id)
     if w is None:
         raise LookupError("Склад не знайдено")
@@ -65,6 +86,10 @@ def update_warehouse(session: Session, warehouse_id: int, *, name: str | None = 
         if _name_taken(session, name, except_id=w.id):
             raise ValueError(f"Склад «{name}» уже існує")
         w.name = name
+    if color is not None:
+        w.color = _clean_color(color)
+    if icon is not None:
+        w.icon = _clean_icon(icon) or DEFAULT_ICON
     if is_default is True:
         if not w.active and active is not True:
             raise ValueError("Архівний склад не може бути основним")

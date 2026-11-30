@@ -13,8 +13,9 @@
     --ring:rgba(11,11,11,.10); --shadow:0 1px 2px rgba(16,24,40,.05), 0 4px 14px rgba(16,24,40,.05);
     --accent:#257de0; --accent-btn:#1b64be; --accent-btn-ink:#ffffff; --accent-ink:#1757ac; --accent-wash:rgba(37,125,224,.10);
     --good:#0aac23; --good-ink:#006c10; --warn:#fbb315; --serious:#f18a59; --crit:#dc3c3d;
-    --s1:#257de0; --s2:#f47230; --s3:#00b894; --s4:#f2a600;
+    --s1:#257de0; --s2:#f47230; --s3:#00b894; --s4:#f2a600; --wc-magenta:#ee7fac; --wc-violet:#6a4ce2;
     --overlay:rgba(16,24,40,.45);
+    --wc-blue:var(--s1); --wc-orange:var(--s2); --wc-aqua:var(--s3); --wc-gray:var(--ink2);
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
@@ -22,7 +23,7 @@
       --bg:#0b0b0b; --surface:#191919; --surface-2:#222222; --ink:#efefef; --ink2:#9c9c9c; --grid:#303030; --axis:#474747;
       --ring:rgba(255,255,255,.10); --shadow:0 1px 2px rgba(0,0,0,.4);
       --accent:#338ced; --accent-btn:#338ced; --accent-btn-ink:#0b0b0b; --accent-ink:#6aabf1; --accent-wash:rgba(51,140,237,.16);
-      --good-ink:#53c556; --s1:#338ced; --s2:#e76624; --s3:#00a888; --s4:#d28e05; --overlay:rgba(0,0,0,.6);
+      --good-ink:#53c556; --s1:#338ced; --s2:#e76624; --s3:#00a888; --s4:#d28e05; --wc-magenta:#e24d8b; --wc-violet:#9887ef; --overlay:rgba(0,0,0,.6);
     }
   }
   :root[data-theme="dark"] {
@@ -30,7 +31,7 @@
     --bg:#0b0b0b; --surface:#191919; --surface-2:#222222; --ink:#efefef; --ink2:#9c9c9c; --grid:#303030; --axis:#474747;
     --ring:rgba(255,255,255,.10); --shadow:0 1px 2px rgba(0,0,0,.4);
     --accent:#338ced; --accent-btn:#338ced; --accent-btn-ink:#0b0b0b; --accent-ink:#6aabf1; --accent-wash:rgba(51,140,237,.16);
-    --good-ink:#53c556; --s1:#338ced; --s2:#e76624; --s3:#00a888; --s4:#d28e05; --overlay:rgba(0,0,0,.6);
+    --good-ink:#53c556; --s1:#338ced; --s2:#e76624; --s3:#00a888; --s4:#d28e05; --wc-magenta:#e24d8b; --wc-violet:#9887ef; --overlay:rgba(0,0,0,.6);
   }
 
   * { box-sizing:border-box; }
@@ -128,6 +129,7 @@
   .kpi .lbl { display:flex; align-items:center; gap:8px; color:var(--ink2); font-size:14px; }
   .kpi .val { font-size:32px; font-weight:700; letter-spacing:-.02em; margin:6px 0 2px; line-height:1.1; }
   .kpi .sub { font-size:13px; color:var(--ink2); display:flex; align-items:center; gap:6px; }
+  @media (max-width:560px) { .kpis { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; } .kpi { padding:12px 14px; } .kpi .val { font-size:26px; } .kpi .lbl { font-size:13px; } }
   .hero { padding:26px 28px; display:flex; align-items:center; gap:28px; flex-wrap:wrap; }
   .hero .big { font-size:64px; font-weight:700; letter-spacing:-.03em; line-height:1; }
   .hero .big small { font-size:24px; font-weight:600; color:var(--ink2); letter-spacing:0; margin-left:6px; }
@@ -226,14 +228,45 @@
   .summary { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin:2px 0 14px; }
 
   /* ---------- Склади ---------- */
-  .wh-pick { padding:0 4px 12px; } .wh-pick select { width:100%; font-weight:650; }
-  .wh-m { max-width:150px; min-height:36px !important; padding:4px 8px !important; font-weight:600; }
+  .wh-pick { padding:0 4px 12px; }
+  .wh-trigger { display:flex; align-items:center; gap:10px; width:100%; min-height:44px; padding:6px 10px; border:1px solid var(--grid); border-radius:12px; background:var(--surface); cursor:pointer; font-weight:650; text-align:left; }
+  .wh-trigger:hover, .wh-trigger[aria-expanded="true"] { border-color:var(--accent); } .wh-trigger .wh-cur { flex:1; min-width:0; } .wh-trigger .i:last-child { color:var(--ink2); }
+  .wh-m { width:auto; flex:0 1 auto; max-width:160px; min-height:38px; padding:4px 8px; gap:7px; } .wh-m .wh-cur { font-size:14px; max-width:96px; }
+  @media (max-width:380px) { .wh-m .wh-cur, .wh-m .wh-cur + .i { display:none; } }
   @media (max-width:430px) { .topbar .brand span:last-child { display:none; } }
-  .wh-strip { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px; margin-bottom:16px; }
-  .wh-tile { background:var(--surface); border:1px solid var(--grid); border-radius:14px; padding:14px 16px; text-align:left; cursor:pointer; display:flex; flex-direction:column; gap:4px; box-shadow:var(--shadow); }
-  .wh-tile:hover { border-color:var(--accent); } .wh-tile .lbl { font-weight:650; display:flex; gap:8px; align-items:center; }
-  .wh-card.archived { opacity:.65; }
-  #wh-pick { min-height:34px; padding:4px 10px; font-weight:600; }
+  .wh-ico { --wc:var(--ink2); width:30px; height:30px; border-radius:9px; display:inline-grid; place-items:center; flex:none; font-size:16px; line-height:1; background:color-mix(in srgb, var(--wc) 18%, transparent); box-shadow:inset 0 0 0 1.5px color-mix(in srgb, var(--wc) 55%, transparent); }
+  .wh-ico.lg { width:46px; height:46px; border-radius:13px; font-size:24px; } .wh-ico .i { color:var(--ink2); }
+  .wh-menu { position:fixed; z-index:75; background:var(--surface); border:1px solid var(--grid); border-radius:14px; padding:6px; box-shadow:0 14px 40px rgba(16,24,40,.28); max-height:min(70vh,520px); overflow:auto; }
+  .wh-opt, .wh-act { display:flex; align-items:center; gap:10px; width:100%; border:0; background:none; padding:8px 10px; border-radius:10px; cursor:pointer; text-align:left; }
+  .wh-opt:hover, .wh-opt:focus-visible, .wh-act:hover, .wh-act:focus-visible { background:var(--surface-2); outline:none; }
+  .wh-opt[aria-selected="true"] { background:var(--accent-wash); } .wh-opt .i { color:var(--accent-ink); }
+  .wh-name { display:block; font-weight:650; } .wh-meta { display:block; font-size:12.5px; color:var(--ink2); }
+  .wh-badge { min-width:22px; height:22px; padding:0 7px; border-radius:99px; background:var(--warn); color:#0b0b0b; font-size:12px; font-weight:700; display:grid; place-items:center; }
+  .wh-sep { height:1px; background:var(--grid); margin:6px 4px; } .wh-act { font-weight:600; color:var(--ink2); } .wh-act:hover { color:var(--ink); }
+  .wh-strip { display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:12px; margin-bottom:16px; }
+  .wh-tile { background:var(--surface); border:1px solid var(--grid); border-radius:14px; padding:12px 14px; text-align:left; cursor:pointer; display:flex; align-items:center; gap:12px; box-shadow:var(--shadow); }
+  .wh-tile:hover { border-color:var(--wc, var(--accent)); } .wh-tile .lbl { font-weight:650; display:block; }
+  .wh-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(340px,1fr)); gap:16px; align-items:start; } .wh-grid > .card { margin-top:0 !important; }
+  .wh-card { border-top:3px solid var(--wc); } .wh-card.archived { opacity:.7; border-top-color:var(--grid); }
+  .wh-card-head { display:flex; align-items:center; gap:12px; margin-bottom:14px; }
+  .wh-stats { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; }
+  .wh-stats .stat { border:1px solid var(--grid); background:var(--surface-2); border-radius:11px; padding:8px 6px; text-align:center; cursor:pointer; display:flex; flex-direction:column; gap:1px; }
+  .wh-stats .stat:hover { border-color:var(--axis); } .wh-stats b { font-size:20px; line-height:1.2; font-variant-numeric:tabular-nums; } .wh-stats span { font-size:11px; color:var(--ink2); line-height:1.2; }
+  .wh-stats .stat.hot { background:color-mix(in srgb, var(--warn) 18%, var(--surface-2)); border-color:color-mix(in srgb, var(--warn) 50%, var(--grid)); }
+  .more { position:relative; } .more > summary { list-style:none; cursor:pointer; display:inline-flex; } .more > summary::-webkit-details-marker { display:none; }
+  .more .menu-pop { position:absolute; right:0; top:calc(100% + 4px); z-index:30; background:var(--surface); border:1px solid var(--grid); border-radius:12px; padding:6px; min-width:210px; box-shadow:0 12px 32px rgba(16,24,40,.22); }
+  .menu-pop button { display:flex; align-items:center; gap:9px; width:100%; border:0; background:none; padding:9px 10px; border-radius:8px; cursor:pointer; text-align:left; font-weight:550; }
+  .menu-pop button:hover { background:var(--surface-2); } .menu-pop .danger { color:var(--crit); }
+  .wh-editor { border:2px solid var(--accent); } .wh-editor label { display:block; margin:12px 0 6px; }
+  .pick-grid { display:flex; flex-wrap:wrap; gap:8px; }
+  .pick-ico { width:42px; height:42px; border-radius:11px; border:1.5px solid var(--grid); background:var(--surface); font-size:21px; cursor:pointer; }
+  .pick-ico[aria-checked="true"], .pick-col[aria-checked="true"] { border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-wash); }
+  .pick-col { width:34px; height:34px; border-radius:50%; border:2px solid var(--surface); background:var(--wc); cursor:pointer; box-shadow:0 0 0 1px var(--grid); }
+  .pick-col[aria-checked="true"] { box-shadow:0 0 0 2px var(--surface), 0 0 0 4px var(--accent); }
+  .cat-table td { padding:8px 10px; } .cell-in { width:88px; min-height:34px !important; padding:4px 8px !important; text-align:right; transition:border-color .2s, box-shadow .2s; }
+  .cell-in.saved { border-color:var(--good) !important; box-shadow:0 0 0 3px color-mix(in srgb, var(--good) 25%, transparent); }
+  select.move { min-height:34px; padding:4px 8px; font-size:14px; max-width:170px; }
+  .crumbs { display:flex; align-items:center; gap:8px; margin-bottom:14px; }
   /* ---------- Підказки, тости ---------- */
   #tip { position:fixed; z-index:90; pointer-events:none; background:#191919; color:#fff; border-radius:9px; padding:8px 11px; font-size:13px; line-height:1.4; white-space:pre-line; max-width:260px; box-shadow:0 8px 24px rgba(0,0,0,.3); }
   :root[data-theme="dark"] #tip { background:#efefef; color:#191919; }
@@ -280,6 +313,11 @@
     <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v14m0 0-6-6m6 6 6-6"/></symbol>
     <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
     <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8v.01"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></symbol>
+    <symbol id="i-archive" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8M10 12h4"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3 2.7 5.6 6.1.8-4.5 4.2 1.1 6-5.4-3-5.4 3 1.1-6L3.2 9.4l6.1-.8z"/></symbol>
     <symbol id="i-stack" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/></symbol>
   </defs>
 </svg>
@@ -289,7 +327,7 @@
 <div class="app">
   <aside class="sidebar" aria-label="Головна навігація">
     <div class="brand"><span class="logo"><svg class="i"><use href="#i-box"/></svg></span><span>Склад</span></div>
-    <div class="wh-pick"><select id="wh-select" aria-label="Склад"></select></div>
+    <div class="wh-pick"><button class="wh-trigger" id="wh-trigger" aria-haspopup="listbox" aria-expanded="false" aria-label="Обрати склад"></button></div>
     <button class="btn primary" id="add-btn" style="margin:0 4px 14px;width:calc(100% - 8px)"><svg class="i"><use href="#i-plus"/></svg>Додати накладну</button>
     <nav class="nav" id="nav">
       <a href="#/dashboard" data-r="dashboard"><svg class="i"><use href="#i-home"/></svg>Огляд</a>
@@ -309,7 +347,7 @@
     <div id="demo-banner" hidden>⚠️ ДЕМО-РЕЖИМ: фото НЕ розпізнаються — завжди показується одна вшита накладна. Для справжнього розпізнавання: <b>EXTRACTOR=claude</b> + <b>ANTHROPIC_API_KEY</b> у файлі .env</div>
     <header class="topbar">
       <div class="brand"><span class="logo"><svg class="i"><use href="#i-box"/></svg></span><span>Склад</span></div>
-      <select id="wh-select-m" class="wh-m" aria-label="Склад"></select>
+      <button class="wh-trigger wh-m" id="wh-trigger-m" aria-haspopup="listbox" aria-expanded="false" aria-label="Обрати склад"></button>
       <button class="btn ghost icon sm" id="theme-btn-m" aria-label="Змінити тему"><svg class="i"><use href="#i-auto"/></svg></button>
       <button class="btn primary sm" id="add-btn-m"><svg class="i sm"><use href="#i-plus"/></svg>Накладна</button>
     </header>
@@ -489,18 +527,65 @@ const daysMeter = a => {
 };
 
 /* ---------- Склади ---------- */
+const WH_COLORS = { blue: "Синій", orange: "Помаранчевий", aqua: "Бірюзовий", violet: "Фіолетовий", magenta: "Рожевий", gray: "Сірий" };   // порядок перевірено валідатором палітри (CVD ΔE ≥ 12 у обох темах)
+const WH_ICONS = ["📦", "🔧", "🚗", "🛒", "🍎", "🥛", "🧰", "👕", "🧴", "💊", "🏭", "📚"];
+const whColor = w => `var(--wc-${w && WH_COLORS[w.color] ? w.color : Object.keys(WH_COLORS)[(w?.id || 0) % 5]})`;
+const whIcon = w => w?.icon || "📦";
+const whById = id => WH.find(w => w.id === Number(id));
+const whIco = (w, cls = "") => `<span class="wh-ico ${cls}" style="--wc:${whColor(w)}" aria-hidden="true">${esc(whIcon(w))}</span>`;
+const allIco = (cls = "") => `<span class="wh-ico ${cls}" aria-hidden="true">${icon("stack", "sm")}</span>`;
+const nProducts = n => `${n} ${plural(n, "товар", "товари", "товарів")}`;
+
 async function loadWarehouses() {
   WH = await api("/api/warehouses");
-  if (CURW !== "all" && !WH.some(w => String(w.id) === String(CURW))) { CURW = "all"; localStorage.setItem("wh", "all"); }
-  renderWhSelect();
+  if (CURW !== "all" && !whById(CURW)) { CURW = "all"; localStorage.setItem("wh", "all"); }
+  renderWhTrigger();
 }
-function renderWhSelect() {
-  const opts = `<option value="all">Усі склади</option>${WH.map(w => `<option value="${w.id}">${esc(w.name)}</option>`).join("")}<option value="__manage">⚙ Керувати складами…</option>`;
-  for (const id of ["wh-select", "wh-select-m"]) { const el = $("#" + id); el.innerHTML = opts; el.value = CURW; }
+function renderWhTrigger() {
+  const cur = CURW === "all" ? null : whById(CURW);
+  const html = `${cur ? whIco(cur) : allIco()}<span class="wh-cur clip">${esc(cur ? cur.name : "Усі склади")}</span>${icon("chev", "sm")}`;
+  for (const id of ["wh-trigger", "wh-trigger-m"]) $("#" + id).innerHTML = html;
 }
-function setWarehouse(v) { CURW = String(v); localStorage.setItem("wh", CURW); renderWhSelect(); refreshBadge(); route(); }
-function onWhChange(e) { const v = e.target.value; if (v === "__manage") { e.target.value = CURW; location.hash = "#/warehouses"; return; } setWarehouse(v); }
-$("#wh-select").onchange = $("#wh-select-m").onchange = onWhChange;
+function setWarehouse(v) { CURW = String(v); localStorage.setItem("wh", CURW); renderWhTrigger(); refreshBadge(); route(); }
+
+/* власний перемикач: іконки, кольори, лічильники, керування з клавіатури (↑ ↓ Home End Enter Esc) */
+let whMenu = null, whTrigger = null;
+function closeWhMenu(refocus = false) {
+  if (!whMenu) return;
+  whMenu.remove(); whMenu = null; $$(".wh-trigger").forEach(b => b.setAttribute("aria-expanded", "false"));
+  if (refocus) whTrigger?.focus();
+}
+function openWhMenu(trigger) {
+  if (whMenu) return closeWhMenu();
+  whTrigger = trigger; trigger.setAttribute("aria-expanded", "true");
+  const sum = k => WH.reduce((t, w) => t + (w[k] || 0), 0), sel = id => String(CURW) === String(id);
+  const opt = (id, ico, name, meta, badge) => `<button class="wh-opt" role="option" aria-selected="${sel(id)}" data-id="${id}">${ico}<span class="grow clip"><span class="wh-name clip" title="${esc(name)}">${esc(name)}</span><span class="wh-meta">${meta}</span></span>${badge ? `<span class="wh-badge" data-tip="Потребують замовлення">${badge}</span>` : ""}${sel(id) ? icon("check", "sm") : ""}</button>`;
+  const m = document.createElement("div"); m.className = "wh-menu"; m.setAttribute("role", "listbox"); m.setAttribute("aria-label", "Склад");
+  m.innerHTML = opt("all", allIco(), "Усі склади", nProducts(sum("products")), sum("alerts"))
+    + WH.map(w => opt(w.id, whIco(w), w.name, nProducts(w.products) + (w.invoices_pending ? ` · ${w.invoices_pending} на перевірці` : ""), w.alerts)).join("")
+    + `<div class="wh-sep"></div><button class="wh-act" data-act="new">${icon("plus", "sm")}Новий склад</button><button class="wh-act" data-act="manage">${icon("box", "sm")}Керувати складами</button>`;
+  document.body.append(m); whMenu = m;
+  const r = trigger.getBoundingClientRect(), mobile = innerWidth <= 880;
+  m.style.width = mobile ? "calc(100vw - 16px)" : Math.max(r.width, 270) + "px";
+  m.style.left = (mobile ? 8 : r.left) + "px"; m.style.top = Math.max(8, Math.min(r.bottom + 6, innerHeight - m.offsetHeight - 8)) + "px";
+  (m.querySelector('[aria-selected="true"]') || m.querySelector(".wh-opt")).focus();
+  m.onclick = e => {
+    const b = e.target.closest("button"); if (!b) return; closeWhMenu();
+    if (b.dataset.act === "new") location.hash = "#/warehouses/new"; else if (b.dataset.act === "manage") location.hash = "#/warehouses"; else setWarehouse(b.dataset.id);
+  };
+  m.onkeydown = e => {
+    const items = [...m.querySelectorAll("button")], i = items.indexOf(document.activeElement);
+    if (e.key === "ArrowDown") { e.preventDefault(); items[(i + 1) % items.length].focus(); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
+    else if (e.key === "Home") { e.preventDefault(); items[0].focus(); } else if (e.key === "End") { e.preventDefault(); items.at(-1).focus(); }
+    else if (e.key === "Escape") { e.preventDefault(); closeWhMenu(true); } else if (e.key === "Tab") closeWhMenu();
+  };
+}
+document.addEventListener("click", e => {
+  if (whMenu && !whMenu.contains(e.target) && !e.target.closest(".wh-trigger")) closeWhMenu();
+  $$("details.more[open]").forEach(d => { if (!d.contains(e.target)) d.open = false; });
+});
+$$(".wh-trigger").forEach(b => b.onclick = () => openWhMenu(b));
 
 function whSourceChip(inv) {
   if (WH.length < 2) return "";
@@ -509,54 +594,168 @@ function whSourceChip(inv) {
 }
 function whOptions(inv) {
   const list = WH.some(w => w.id === inv.warehouse_id) ? WH : [...WH, { id: inv.warehouse_id, name: inv.warehouse_name }];
-  return list.map(w => `<option value="${w.id}" ${w.id === inv.warehouse_id ? "selected" : ""}>${esc(w.name)}</option>`).join("");
+  return list.map(w => `<option value="${w.id}" ${w.id === inv.warehouse_id ? "selected" : ""}>${esc(whIcon(w))} ${esc(w.name)}</option>`).join("");
 }
 function warehouseStrip() {
   if (WH.length < 2 || CURW !== "all") return "";
-  return `<div class="wh-strip">${WH.map(w => `<button class="wh-tile" data-wh="${w.id}"><span class="lbl">${icon("box", "sm")}${esc(w.name)}${w.is_default ? ' <span class="tag">основний</span>' : ""}</span>
-    <span class="small mute">${w.products} ${plural(w.products, "товар", "товари", "товарів")} · ${w.invoices_pending} на перевірці${w.alerts ? ` · <b>${w.alerts}</b> до замовлення` : ""}</span></button>`).join("")}</div>`;
+  return `<div class="wh-strip">${WH.map(w => `<button class="wh-tile" data-wh="${w.id}" style="--wc:${whColor(w)}">${whIco(w)}<span class="grow"><span class="lbl clip">${esc(w.name)}${w.is_default ? ' <span class="tag">основний</span>' : ""}</span>
+    <span class="small mute">${nProducts(w.products)} · ${w.invoices_pending} на перевірці${w.alerts ? ` · <b>${w.alerts}</b> до замовлення` : ""}</span></span></button>`).join("")}</div>`;
 }
 
-async function pageWarehouses() {
-  const list = await api("/api/warehouses?archived=true");
-  const view = $("#view");
-  const card = w => `<div class="card wh-card ${w.active ? "" : "archived"}" data-id="${w.id}">
-    <div class="row" style="flex-wrap:nowrap"><span class="ico">${icon("box")}</span>
-      <div class="grow"><div class="row" style="gap:8px"><h2>${esc(w.name)}</h2>${w.is_default ? `<span class="chip info">${icon("check-circle")}Основний</span>` : ""}${w.active ? "" : '<span class="chip">Архів</span>'}</div>
-        <div class="small mute">${w.products} ${plural(w.products, "товар", "товари", "товарів")} · ${w.invoices_total} ${plural(w.invoices_total, "накладна", "накладні", "накладних")}${w.invoices_pending ? ` · ${w.invoices_pending} чекають на перевірку` : ""}${w.alerts ? ` · ${w.alerts} до замовлення` : ""}</div></div></div>
-    <div class="row gap-s" style="margin-top:12px">${w.active
-      ? `<button class="btn sm" data-a="open">Відкрити</button><button class="btn sm" data-a="rename">Перейменувати</button>${w.is_default ? "" : '<button class="btn sm" data-a="default">Зробити основним</button><button class="btn sm ghost danger" data-a="archive">Архівувати</button>'}`
-      : '<button class="btn sm" data-a="restore">Відновити</button>'}</div></div>`;
-  view.innerHTML = pageHead("Склади", "Окремі каталоги, накладні та залишки: автозапчастини, продукти, інструмент…") + `
-  <div class="notice info" style="margin-bottom:16px">${icon("info", "sm")}<div class="small">Накладна потрапляє на склад, обраний угорі. У режимі <b>«Усі склади»</b> склад визначається автоматично — за вмістом накладної
-    та за історією постачальника. Рядки зіставляються лише з каталогом свого складу, а залишки й алерти рахуються окремо. Склад накладної можна змінити в перевірці.</div></div>
-  <section class="card" style="margin-bottom:16px"><form id="wh-new" class="row" style="gap:10px"><div class="grow" style="min-width:220px"><input type="text" id="wh-name" maxlength="80" style="width:100%" placeholder="Назва нового складу, напр. «Автозапчастини»" aria-label="Назва складу"></div>
-    <button class="btn primary" type="submit">${icon("plus", "sm")}Створити склад</button></form></section>
-  <div class="stack">${list.map(card).join("")}</div>`;
-
-  const refresh = async () => { await loadWarehouses(); route(); };
-  $("#wh-new").onsubmit = async e => {
-    e.preventDefault(); const name = $("#wh-name").value.trim(); if (!name) return;
-    try { const w = await api("/api/warehouses", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }) }); toast(`Склад «${w.name}» створено`, "good", 2500); await refresh(); }
-    catch (err) { toast(err.message, "crit"); }
+/* ---- редактор складу: назва + іконка + колір з живим превʼю ---- */
+function whEditor(w) {
+  const color = w?.color || "blue", ico = w?.icon || "📦";
+  return `<form class="card wh-editor" data-id="${w?.id ?? ""}" aria-label="${w ? "Редагування складу" : "Новий склад"}">
+    <div class="row" style="gap:16px;align-items:flex-start;flex-wrap:nowrap">
+      <div class="wh-preview">${whIco({ color, icon: ico }, "lg")}</div>
+      <div class="grow" style="min-width:0">
+        <h2>${w ? "Редагування складу" : "Новий склад"}</h2>
+        <label class="small mute" for="wh-f-name">Назва</label>
+        <input type="text" id="wh-f-name" name="name" maxlength="80" required style="width:100%" value="${esc(w?.name || "")}" placeholder="Напр. «Автозапчастини»" autocomplete="off">
+        <label class="small mute">Іконка</label>
+        <div class="pick-grid" role="radiogroup" aria-label="Іконка">${WH_ICONS.map(e => `<button type="button" class="pick-ico" role="radio" aria-checked="${e === ico}" data-ico="${e}">${e}</button>`).join("")}</div>
+        <label class="small mute">Колір</label>
+        <div class="pick-grid" role="radiogroup" aria-label="Колір">${Object.entries(WH_COLORS).map(([k, t]) => `<button type="button" class="pick-col" role="radio" aria-checked="${k === color}" data-col="${k}" style="--wc:var(--wc-${k})" aria-label="${t}" data-tip="${t}"></button>`).join("")}</div>
+      </div></div>
+    <div class="row" style="justify-content:flex-end;gap:8px;margin-top:16px"><button type="button" class="btn ghost" data-cancel>Скасувати</button><button type="submit" class="btn primary">${w ? "Зберегти" : "Створити склад"}</button></div></form>`;
+}
+function openWhEditor(slot, w, done) {
+  slot.innerHTML = whEditor(w);
+  const f = slot.querySelector("form"); let color = w?.color || "blue", ico = w?.icon || "📦";
+  const preview = () => { f.querySelector(".wh-preview").innerHTML = whIco({ color, icon: ico }, "lg"); };
+  f.addEventListener("click", e => {
+    const i = e.target.closest(".pick-ico"), c = e.target.closest(".pick-col");
+    if (i) { ico = i.dataset.ico; $$(".pick-ico", f).forEach(x => x.setAttribute("aria-checked", x === i)); preview(); }
+    if (c) { color = c.dataset.col; $$(".pick-col", f).forEach(x => x.setAttribute("aria-checked", x === c)); preview(); }
+  });
+  f.querySelector("[data-cancel]").onclick = () => { slot.innerHTML = ""; };
+  f.onsubmit = async e => {
+    e.preventDefault(); const name = f.name.value.trim(); if (!name) return;
+    try {
+      const saved = await api(w ? `/api/warehouses/${w.id}` : "/api/warehouses", { method: w ? "PATCH" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, color, icon: ico }) });
+      toast(w ? "Зміни збережено" : `Склад «${saved.name}» створено`, "good", 2500); slot.innerHTML = ""; await done(saved);
+    } catch (err) { toast(err.message, "crit"); }
   };
-  $$(".wh-card [data-a]").forEach(b => b.onclick = async () => {
-    const w = list.find(x => String(x.id) === b.closest(".wh-card").dataset.id), a = b.dataset.a;
-    const patch = async body => { try { await api(`/api/warehouses/${w.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); await refresh(); } catch (err) { toast(err.message, "crit"); } };
-    if (a === "open") { setWarehouse(w.id); location.hash = "#/dashboard"; }
-    else if (a === "rename") { const n = prompt("Нова назва складу", w.name); if (n && n.trim() && n.trim() !== w.name) patch({ name: n.trim() }); }
-    else if (a === "default") patch({ is_default: true });
-    else if (a === "restore") patch({ active: true });
-    else if (a === "archive") { if (confirm(`Архівувати склад «${w.name}»? Товари й накладні збережуться, але склад зникне з перемикача.`)) patch({ active: false }); }
+  f.name.focus(); slot.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+const refreshAll = async () => { await loadWarehouses(); route(); };
+const patchWh = async (id, body) => { try { await api(`/api/warehouses/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); await refreshAll(); } catch (err) { toast(err.message, "crit"); } };
+const goWarehouse = (id, hash) => { CURW = String(id); localStorage.setItem("wh", CURW); renderWhTrigger(); refreshBadge(); location.hash === hash ? route() : (location.hash = hash); };
+
+/* ---- сторінка «Склади» ---- */
+async function pageWarehouses(arg) {
+  const list = await api("/api/warehouses?archived=true");
+  WH = list.filter(w => w.active); renderWhTrigger();
+  const active = list.filter(w => w.active), archived = list.filter(w => !w.active), view = $("#view");
+  const stat = (n, label, go, hot) => `<button class="stat ${hot ? "hot" : ""}" data-go="${go}"><b>${n ?? "—"}</b><span>${label}</span></button>`;
+  const card = w => `<article class="card wh-card ${w.active ? "" : "archived"}" data-id="${w.id}" style="--wc:${whColor(w)}">
+    <div class="wh-card-head">${whIco(w, "lg")}<div class="grow" style="min-width:0"><h2 class="clip" title="${esc(w.name)}">${esc(w.name)}</h2>
+      <div class="row" style="gap:6px;margin-top:3px">${w.is_default ? `<span class="chip info">${icon("star")}Основний</span>` : ""}${w.active ? "" : '<span class="chip">Архів</span>'}${w.active && !w.products ? '<span class="chip">порожній</span>' : ""}</div></div>
+      ${w.active ? `<details class="more"><summary class="btn ghost icon sm" aria-label="Ще дії" role="button">${icon("more")}</summary><div class="menu-pop">
+        <button data-a="edit">${icon("edit", "sm")}Редагувати</button>${w.is_default ? "" : `<button data-a="default">${icon("star", "sm")}Зробити основним</button><button data-a="archive" class="danger">${icon("archive", "sm")}Архівувати</button>`}</div></details>` : ""}</div>
+    ${w.active ? `<div class="wh-stats">${stat(w.products, "товарів", "catalog")}${stat(w.invoices_total, "накладних", "invoices")}${stat(w.invoices_pending, "на перевірці", "review", w.invoices_pending)}${stat(w.alerts, "до замовлення", "alerts", w.alerts)}</div>
+      ${w.products ? "" : '<p class="small mute" style="margin-top:12px">Каталог порожній: завантажте першу накладну на цей склад — товари створяться автоматично, або додайте їх вручну на сторінці складу.</p>'}
+      <div class="row gap-s" style="margin-top:14px"><a class="btn primary sm" href="#/warehouses/${w.id}">${icon("box", "sm")}Відкрити склад</a><button class="btn sm" data-a="work">${icon("upload", "sm")}Додати накладну сюди</button></div>`
+      : `<div class="row gap-s"><button class="btn sm" data-a="restore">${icon("refresh", "sm")}Відновити</button></div>`}</article>`;
+  view.innerHTML = pageHead("Склади", "Окремі каталоги, накладні та залишки: автозапчастини, продукти, інструмент…", `<button class="btn primary" id="wh-new-btn">${icon("plus")}Новий склад</button>`) + `
+  <div id="wh-root"><div id="wh-editor-slot" style="margin-bottom:16px"></div>
+  <details class="card" style="margin-bottom:16px"><summary style="cursor:pointer;font-weight:600">${icon("info", "sm")} Як працюють склади</summary><p class="small mute" style="margin-top:10px">Накладна потрапляє на склад, обраний угорі. У режимі <b>«Усі склади»</b> склад визначається автоматично — за вмістом накладної
+    та за історією постачальника. Рядки зіставляються лише з каталогом свого складу, а залишки й алерти рахуються окремо. Склад накладної можна змінити в перевірці.</p></details>
+  <div class="wh-grid">${active.map(card).join("")}</div>
+  ${archived.length ? `<details style="margin-top:20px"><summary class="mute" style="cursor:pointer;font-weight:600">Архів (${archived.length})</summary><div class="wh-grid" style="margin-top:12px">${archived.map(card).join("")}</div></details>` : ""}</div>`;
+
+  const slot = $("#wh-editor-slot", view);
+  $("#wh-new-btn").onclick = () => openWhEditor(slot, null, refreshAll);
+  if (arg === "new") openWhEditor(slot, null, async () => { await loadWarehouses(); location.hash = "#/warehouses"; });
+  $("#wh-root").addEventListener("click", async e => {
+    const card_ = e.target.closest(".wh-card"); if (!card_) return;
+    const w = list.find(x => String(x.id) === card_.dataset.id);
+    const a = e.target.closest("[data-a]")?.dataset.a, go = e.target.closest("[data-go]")?.dataset.go;
+    if (a === "edit") { card_.querySelector("details")?.removeAttribute("open"); openWhEditor(slot, w, refreshAll); }
+    else if (a === "default") patchWh(w.id, { is_default: true });
+    else if (a === "restore") patchWh(w.id, { active: true });
+    else if (a === "work") goWarehouse(w.id, "#/invoices");
+    else if (a === "archive") { if (confirm(`Архівувати склад «${w.name}»?\n\nТовари й накладні збережуться, але склад зникне з перемикача. Його можна відновити з архіву.`)) patchWh(w.id, { active: false }); }
+    else if (go === "catalog") location.hash = `#/warehouses/${w.id}`;
+    else if (go === "invoices") goWarehouse(w.id, "#/invoices");
+    else if (go === "review") { invFilter = "review"; goWarehouse(w.id, "#/invoices"); }
+    else if (go === "alerts") { stockTab = "alerts"; alertFilter = "problem"; goWarehouse(w.id, "#/stock"); }
+  });
+}
+
+/* ---- сторінка окремого складу: показники + каталог (мінімальний залишок, строк поставки, перенесення, додавання) ---- */
+async function pageWarehouseDetail(id) {
+  const [all, prods, stock] = await Promise.all([api("/api/warehouses?archived=true"), api(`/api/products?warehouse_id=${id}&limit=200`), api(`/api/stock?warehouse_id=${id}`).catch(() => [])]);
+  const w = all.find(x => String(x.id) === String(id)), view = $("#view");
+  if (!w) { view.innerHTML = `<div class="card">${empty("alert", "Склад не знайдено", "Можливо, його видалено.", '<a class="btn primary" href="#/warehouses">До списку складів</a>')}</div>`; return; }
+  WH = all.filter(x => x.active); renderWhTrigger();
+  const stockOf = Object.fromEntries(stock.map(r => [r.product_id, r])), native = INFO.backend === "native";
+  const others = all.filter(x => x.active && x.id !== w.id);
+  const kpi = (v, l, go, hot) => `<button class="kpi" data-go="${go}" style="text-align:left;cursor:pointer;${hot ? "border-color:var(--warn)" : ""}"><div class="lbl">${l}</div><div class="val">${v ?? "—"}</div></button>`;
+  const row = p => { const st = stockOf[p.id], low = p.min_stock > 0 && st && st.stock <= p.min_stock;
+    return `<tr data-p="${p.id}" data-s="${esc((p.name + " " + (p.brand || "") + " " + (p.sku || "")).toLowerCase())}">
+      <td><div style="font-weight:550">${esc(p.name)}</div><div class="row" style="gap:6px;margin-top:3px">${p.brand ? `<span class="tag">${esc(p.brand)}</span>` : ""}${p.sku ? `<span class="tag">${esc(p.sku)}</span>` : ""}</div></td>
+      <td class="n">${st ? `${fmt(st.stock)} ${esc(p.unit)}${low ? ` <span class="chip warn" data-tip="Залишок не більший за мінімальний">${icon("alert")}мало</span>` : ""}` : `0 ${esc(p.unit)}`}</td>
+      <td class="n"><input class="cell-in" type="text" inputmode="decimal" data-f="min_stock" value="${p.min_stock || ""}" placeholder="—" aria-label="Мінімальний залишок: ${esc(p.name)}"></td>
+      <td class="n hide-m"><input class="cell-in" type="text" inputmode="numeric" data-f="lead_time_days" value="${p.lead_time_days ?? ""}" placeholder="за замовч." aria-label="Строк поставки, днів: ${esc(p.name)}"></td>
+      <td class="n">${others.length ? `<select class="move" aria-label="Перенести «${esc(p.name)}» на інший склад"><option value="">Перенести на…</option>${others.map(o => `<option value="${o.id}">${esc(whIcon(o))} ${esc(o.name)}</option>`).join("")}</select>` : ""}</td></tr>`; };
+
+  view.innerHTML = `<div class="crumbs"><a class="btn ghost sm" href="#/warehouses">${icon("back", "sm")}Усі склади</a></div>
+  <div class="page-head" style="align-items:center">${whIco(w, "lg")}<div class="grow"><h1>${esc(w.name)}</h1><div class="row" style="gap:6px;margin-top:4px">${w.is_default ? `<span class="chip info">${icon("star")}Основний</span>` : ""}${w.active ? "" : '<span class="chip">Архів</span>'}</div></div>
+    <div class="row gap-s"><button class="btn" id="wd-edit">${icon("edit", "sm")}Редагувати</button><button class="btn primary" id="wd-upload">${icon("upload", "sm")}Додати накладну сюди</button></div></div>
+  <div id="wh-editor-slot" style="margin-bottom:16px"></div>
+  <div class="kpis">${kpi(w.products, "Товарів у каталозі", "catalog")}${kpi(w.invoices_total, "Накладних", "invoices")}${kpi(w.invoices_pending, "Чекають на перевірку", "review", w.invoices_pending)}${kpi(w.alerts, "Потребують замовлення", "alerts", w.alerts)}</div>
+  ${native ? `<details class="card" id="add-prod" style="margin-bottom:16px"><summary style="cursor:pointer;font-weight:600">${icon("plus", "sm")} Додати товар вручну</summary>
+    <form class="row" style="gap:10px;margin-top:14px;align-items:flex-end"><div class="grow" style="min-width:220px"><label class="small mute">Назва</label><input type="text" name="name" required maxlength="255" style="width:100%" placeholder="Напр. Амортизатор задній Sprinter"></div>
+      <div><label class="small mute">Одиниця</label><input type="text" name="unit" value="шт" maxlength="16" style="width:84px"></div>
+      <div><label class="small mute">Бренд</label><input type="text" name="brand" maxlength="64" style="width:130px"></div>
+      <div><label class="small mute">Артикул</label><input type="text" name="sku" maxlength="64" style="width:150px"></div>
+      <button class="btn primary" type="submit">Додати</button></form></details>` : ""}
+  <section class="card"><div class="card-head"><div class="grow"><h2>Каталог складу</h2><p class="mute small">Мінімальний залишок і строк поставки впливають на алерти «що замовити». Зміни зберігаються одразу.</p></div>
+    <div class="field" style="min-width:220px"><span>${icon("search", "sm")}</span><input type="search" id="cat-q" placeholder="Пошук: назва, бренд, артикул" aria-label="Пошук у каталозі"></div></div>
+    ${prods.length ? `<div class="scroll-x"><table class="tbl cat-table"><thead><tr><th>Товар</th><th class="n">Залишок</th><th class="n">Мін. залишок</th><th class="n hide-m">Строк поставки, днів</th><th class="n">Перенести</th></tr></thead><tbody id="cat-body">${prods.map(row).join("")}</tbody></table></div>
+      ${prods.length >= 200 ? '<p class="small mute" style="margin-top:10px">Показано перші 200 товарів — скористайтеся пошуком.</p>' : ""}`
+      : empty("box", "Каталог порожній", native ? "Додайте товар вручну вище або завантажте першу накладну на цей склад — товари створяться з її рядків." : "Каталог цього складу підтягується з 1С.")}</section>`;
+
+  const slot = $("#wh-editor-slot", view);
+  $("#wd-edit").onclick = () => openWhEditor(slot, w, refreshAll);
+  $("#wd-upload").onclick = () => goWarehouse(w.id, "#/invoices");
+  $$("[data-go]", view).forEach(b => b.onclick = () => { const go = b.dataset.go;
+    if (go === "catalog") $("#cat-q")?.focus(); else if (go === "invoices") goWarehouse(w.id, "#/invoices");
+    else if (go === "review") { invFilter = "review"; goWarehouse(w.id, "#/invoices"); } else { stockTab = "alerts"; alertFilter = "problem"; goWarehouse(w.id, "#/stock"); } });
+  $("#cat-q")?.addEventListener("input", e => { const q = e.target.value.trim().toLowerCase(); $$("#cat-body tr").forEach(r => { r.hidden = !!q && !r.dataset.s.includes(q); }); });
+
+  const body = $("#cat-body");
+  body?.addEventListener("change", async e => {
+    const el = e.target, tr = el.closest("tr"), pid = tr.dataset.p;
+    if (el.matches(".cell-in")) {                                       // збереження полів каталогу прямо в таблиці
+      const f = el.dataset.f, raw = el.value.trim().replace(",", "."), val = raw === "" ? null : Number(raw);
+      if (raw !== "" && !(val >= 0)) { toast("Введіть число не менше нуля", "crit"); el.value = prods.find(p => String(p.id) === pid)[f] || ""; return; }
+      try { await api(`/api/products/${pid}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ [f]: f === "min_stock" ? (val ?? 0) : val }) });
+        prods.find(p => String(p.id) === pid)[f] = f === "min_stock" ? (val ?? 0) : val;      // локальні дані теж оновлюємо — для коректного відкату
+        el.classList.add("saved"); setTimeout(() => el.classList.remove("saved"), 1200); }
+      catch (err) { toast(err.message, "crit"); }
+    } else if (el.matches("select.move") && el.value) {                 // перенесення товару разом із залишком
+      const target = others.find(o => String(o.id) === el.value), name = prods.find(p => String(p.id) === pid).name;
+      if (!confirm(`Перенести «${name}» на склад «${target.name}»?\n\nЗалишок переїде разом із товаром. Історія накладних лишається на цьому складі.`)) { el.value = ""; return; }
+      try { await api(`/api/products/${pid}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ warehouse_id: target.id }) });
+        toast(`«${name}» перенесено на склад «${target.name}»`, "good", 3500); await loadWarehouses(); route(); }
+      catch (err) { toast(err.message, "crit"); el.value = ""; }
+    }
+  });
+  $("#add-prod form")?.addEventListener("submit", async e => {
+    e.preventDefault(); const f = e.target, body = { name: f.name.value.trim(), unit: f.unit.value.trim() || "шт", brand: f.brand.value.trim() || null, sku: f.sku.value.trim() || null, warehouse_id: w.id };
+    try { await api("/api/products", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); toast(`Товар «${body.name}» додано`, "good", 2500); await loadWarehouses(); route(); }
+    catch (err) { toast(err.message, "crit"); }
   });
 }
 
 /* ---------- Роутер ---------- */
 let blobUrl = null;
-const pages = { dashboard: pageDashboard, invoices: pageInvoices, invoice: pageInvoice, stock: pageStock, reports: pageReports, impact: pageImpact, warehouses: pageWarehouses };
+const pages = { dashboard: pageDashboard, invoices: pageInvoices, invoice: pageInvoice, stock: pageStock, reports: pageReports, impact: pageImpact, warehouses: pageWarehouses, warehouse: pageWarehouseDetail };
 async function route() {
   const [name, arg] = (location.hash.replace(/^#\/?/, "") || "dashboard").split("/");
-  const key = name === "invoices" && arg ? "invoice" : name in pages ? name : "dashboard";
+  const key = name === "invoices" && arg ? "invoice" : name === "warehouses" && arg && arg !== "new" ? "warehouse" : name in pages ? name : "dashboard";
   $$("#nav a, #tabbar a").forEach(a => { const on = a.dataset.r === (key === "invoice" ? "invoices" : key); on ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"); });
   if (blobUrl) { URL.revokeObjectURL(blobUrl); blobUrl = null; }
   const view = $("#view");
@@ -564,7 +763,7 @@ async function route() {
   closeMenu();
   try { await pages[key](arg); } catch (e) { view.innerHTML = `<div class="card">${empty("alert", "Не вдалося завантажити", e.message)}</div>`; }
   view.classList.remove("refetch");
-  document.title = ({ dashboard: "Огляд", invoices: "Накладні", invoice: "Перевірка накладної", stock: "Залишки", reports: "Звіти", impact: "Ефект", warehouses: "Склади" })[key] + " · Склад";
+  document.title = ({ dashboard: "Огляд", invoices: "Накладні", invoice: "Перевірка накладної", stock: "Залишки", reports: "Звіти", impact: "Ефект", warehouses: "Склади", warehouse: "Склад" })[key] + " · Склад";
   if (view.dataset.scrolled !== location.hash) { scrollTo({ top: 0 }); view.dataset.scrolled = location.hash; }
 }
 addEventListener("hashchange", route);
@@ -573,7 +772,7 @@ addEventListener("hashchange", route);
 async function pageDashboard() {
   const [li, la, lm, ls, lw] = await Promise.allSettled([api("/api/invoices?limit=200" + whq()), api("/api/alerts" + whq("?")), api("/api/reports/metrics" + whq("?")), api("/api/reports/spend?days=30" + whq()), api("/api/warehouses")]);
   const invs = li.value || [], alerts = la.value, m = lm.value, spend = ls.value || [];
-  if (lw.value) { WH = lw.value; renderWhSelect(); }
+  if (lw.value) { WH = lw.value; renderWhTrigger(); }
   const pending = invs.filter(i => ["needs_review", "ready", "sync_failed"].includes(i.status));
   const out = (alerts || []).filter(a => a.status === "out").length;
   const kpi = (href, ic, label, val, sub) => `<a class="kpi" href="${href}"><div class="lbl">${icon(ic, "sm")}${esc(label)}</div><div class="val">${val}</div><div class="sub">${sub}</div></a>`;
@@ -605,7 +804,7 @@ function invoiceRow(i) {
   return `<a class="list-item" href="#/invoices/${i.id}"><span class="ico ${c}">${icon(ic)}</span>
     <div class="grow"><div class="row" style="flex-wrap:nowrap;gap:10px"><div class="grow clip" style="font-weight:600">${esc(i.supplier_name || "Постачальник не визначений")}</div><span class="num" style="font-weight:650;white-space:nowrap">${money(i.total, i.currency)}</span></div>
     <div class="small mute clip">№ ${esc(i.number || "—")} · ${esc(i.date || "без дати")} · ${i.line_count} ${plural(i.line_count, "рядок", "рядки", "рядків")}</div>
-    <div class="row gap-s" style="margin-top:6px;gap:6px">${chip(i.status)}${attn}${WH.length > 1 && i.warehouse_name ? `<span class="tag">🏬 ${esc(i.warehouse_name)}</span>` : ""}</div></div></a>`;
+    <div class="row gap-s" style="margin-top:6px;gap:6px">${chip(i.status)}${attn}${WH.length > 1 && i.warehouse_name ? `<span class="tag">${esc(whIcon(whById(i.warehouse_id)))} ${esc(i.warehouse_name)}</span>` : ""}</div></div></a>`;
 }
 
 function spendBars(spend, limit = 8) {

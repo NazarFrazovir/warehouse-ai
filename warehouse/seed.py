@@ -23,10 +23,10 @@ def seed_demo(session: Session, seed: int = 42) -> dict[str, int]:
 
     # склади: основний (наявний) перейменовуємо на «Продукти», решту створюємо
     default = session.query(Warehouse).filter(Warehouse.is_default.is_(True)).one()
-    default.name = "Продукти"
+    default.name, default.icon, default.color = "Продукти", "🍎", "blue"
     warehouses = {"Продукти": default}
-    for name in ("Автозапчастини", "Інструмент і господарські"):
-        warehouses[name] = Warehouse(name=name)
+    for name, icon, color in (("Автозапчастини", "🔧", "orange"), ("Інструмент і господарські", "🧰", "aqua")):
+        warehouses[name] = Warehouse(name=name, icon=icon, color=color)
         session.add(warehouses[name])
     session.flush()
 
